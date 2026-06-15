@@ -11,6 +11,7 @@ import type { PlanStep } from "@/lib/orchestrator";
 import { fileTextContext } from "@/lib/file-utils";
 import type { AppSettings, ChatRequestMessage } from "@/lib/types";
 import { DEFAULT_CONTEXT_TOKEN_BUDGET, trimMessagesForContext } from "@/lib/context-budget";
+import { BRAND } from "@/lib/brand";
 import AppShell from "./AppShell";
 import Sidebar from "./Sidebar";
 import TopNav from "./TopNav";
@@ -485,13 +486,12 @@ export default function ChatWindow() {
                   ))
                 ) : (
                   <div className="panel-surface my-auto rounded-[2rem] p-8 text-center shadow-glow sm:p-10">
-                    <p className="text-xs font-medium uppercase tracking-[0.32em] text-blue-300">Unified AI Chat Studio</p>
+                    <p className="text-xs font-medium uppercase tracking-[0.32em] text-blue-300">{BRAND.productName}</p>
                     <h1 className="mt-4 text-3xl font-bold tracking-tight text-white sm:text-4xl">
-                      One Workspace for every AI Agent
+                      One workspace for {BRAND.aiAssistantName}
                     </h1>
                     <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-slate-400">
-                      Route across OpenAI, Claude, Gemini, Grok, and NVIDIA. Upload files, paste screenshots, edit prompts,
-                      stop generation, and fall back automatically when a provider fails.
+                      {BRAND.tagline} Route across OpenAI, Claude, Gemini, Grok, and NVIDIA with planner, coder, and designer agents.
                     </p>
                     <div className="mx-auto mt-8 grid max-w-xl gap-3 text-left sm:grid-cols-3">
                       {[

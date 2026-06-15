@@ -3,6 +3,7 @@
 import Link from "next/link";
 import ProviderBadge from "./ProviderBadge";
 import { ProviderId } from "@/lib/types";
+import { BRAND } from "@/lib/brand";
 
 export default function TopNav({
   provider,
@@ -64,7 +65,7 @@ export default function TopNav({
               </span>
             ) : null}
           </div>
-          <p className="mt-1 hidden text-xs text-slate-500 sm:block">Unified AI Chat Studio</p>
+          <p className="mt-1 hidden text-xs text-slate-500 sm:block">{BRAND.productName}</p>
         </div>
       </div>
       <div className="flex shrink-0 gap-2">

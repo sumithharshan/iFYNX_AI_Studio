@@ -10,6 +10,7 @@ import { hydrateSettingsWithAgentPrompts } from "@/lib/settings-prompts";
 import { MODELS, PROVIDER_LABELS, modelsForProvider } from "@/lib/model-registry";
 import { isModelAvailable, loadModelAvailability, saveModelAvailability } from "@/lib/model-availability";
 import { parseFiles } from "@/lib/file-utils";
+import { BRAND } from "@/lib/brand";
 
 type Provider = Exclude<ProviderId, "auto">;
 const PROVIDERS: Provider[] = ["openai", "anthropic", "gemini", "xai", "nvidia"];
@@ -175,7 +176,7 @@ export default function SettingsForm() {
         <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.32em] text-blue-300">Settings</p>
-            <h1 className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">Multi-AI Studio Configuration</h1>
+            <h1 className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">{BRAND.productName} Configuration</h1>
             <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-400">
               Add API keys in the browser, in <code className="text-slate-300">api-keys.local.md</code> at the project root, or in <code className="text-slate-300">.env.local</code>.
             </p>

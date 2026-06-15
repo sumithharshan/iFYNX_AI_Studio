@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Inter } from "next/font/google";
+import { BRAND } from "@/lib/brand";
 import "./globals.css";
 
 const inter = Inter({
@@ -10,8 +11,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Unified AI Chat Studio",
-  description: "Multi-provider AI chat studio for OpenAI, Claude, Gemini, Grok, and NVIDIA.",
+  title: BRAND.productName,
+  description: BRAND.description,
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

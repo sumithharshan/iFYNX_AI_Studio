@@ -1,6 +1,7 @@
 "use client";
 
 import { ChatSession } from "@/lib/types";
+import { BRAND } from "@/lib/brand";
 
 export default function Sidebar({
   chats,
@@ -32,12 +33,12 @@ export default function Sidebar({
   const content = (
     <>
       <div className="mb-5 flex items-center gap-3 px-1">
-        <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-blue-400/25 bg-blue-500/15 text-sm font-bold text-blue-200 shadow-[0_0_24px_rgba(59,130,246,0.2)]">
-          AI
+        <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-blue-400/25 bg-blue-500/15 text-xs font-bold text-blue-200 shadow-[0_0_24px_rgba(59,130,246,0.2)]">
+          FG
         </div>
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-white">FYNLAPS STUDIO</p>
-          <p className="text-[11px] text-slate-500">Multi-AI Agentic Studio</p>
+          <p className="truncate text-sm font-semibold text-white">FYNLAPS GENESIC</p>
+          <p className="text-[11px] text-slate-500">{BRAND.tagline}</p>
         </div>
       </div>
 
