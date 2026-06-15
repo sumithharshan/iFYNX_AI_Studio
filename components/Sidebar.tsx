@@ -36,7 +36,7 @@ export default function Sidebar({
           AI
         </div>
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-white">Fynlaps Studio</p>
+          <p className="truncate text-sm font-semibold text-white">FYNLAPS STUDIO</p>
           <p className="text-[11px] text-slate-500">Multi-AI Agentic Studio</p>
         </div>
       </div>

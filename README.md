@@ -13,7 +13,12 @@ Supports:
 ## Features
 
 - Multi-provider settings page
-- API key storage in browser localStorage, with optional `.env.local` server keys
+- API key storage in browser localStorage (auto-synced from `api-keys.local.md` on load)
+- Optional `api-keys.local.md` or `.env.local` server keys
+- Multi-agent orchestration with plan preview for team tasks
+- Agent prompts from `app/*.agent.md` files
+- NVIDIA / OpenAI / xAI model availability check per API key
+- Context window trimming with token estimate in the chat header
 - Auto Router to pick the best provider for the task
 - Manual provider selection
 - Provider fallback if the selected provider fails
@@ -53,9 +58,22 @@ npm install
 npm run dev
 ```
 
+## API keys (local)
+
+**Recommended for local dev:** copy `api-keys.example.md` to `api-keys.local.md` and fill in your keys. The app loads them on startup and **saves them to browser localStorage** automatically.
+
+```md
+OPENAI_API_KEY=sk-...
+NVIDIA_API_KEY=nvapi-...
+```
+
+You can also use **Settings → Load from file** / **Save to file**, or enter keys directly in Settings and click **Save settings**.
+
+`api-keys.local.md` is gitignored — never commit it.
+
 ## Optional .env.local
 
-You can either enter keys in the Settings page, or create `.env.local`:
+For server-side fallback (and **required on Vercel/production**), create `.env.local`:
 
 ```env
 OPENAI_API_KEY=your_openai_key
@@ -66,14 +84,18 @@ NVIDIA_API_KEY=your_nvidia_key
 NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
 ```
 
+## Deploying (Vercel)
+
+`api-keys.local.md` is **not** available on Vercel. Set the same variables in your project **Environment Variables** in the Vercel dashboard. In production, `/api/keys` returns masked keys only (not full values).
+
 ## Recommended setup
 
-1. Open Settings.
-2. Add your API key for each provider you want to use.
-3. Test each provider.
-4. Set Active Provider to `Auto Router`.
-5. Keep Fallback Models enabled.
-6. Save settings.
+1. Copy `api-keys.example.md` → `api-keys.local.md` and add keys (or use Settings).
+2. Open Settings — keys sync to localStorage on load.
+3. Click **Refresh available models** for NVIDIA (and OpenAI/xAI) to avoid 404 model errors.
+4. Test each provider.
+5. Set Active Provider to `Auto Router`.
+6. Keep Fallback Models enabled.
 
 ## Notes
 

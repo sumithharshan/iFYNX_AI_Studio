@@ -1,15 +1,20 @@
 import { AgentType } from "./types";
+import { DEFAULT_AGENT_PROMPTS } from "./agent-registry";
 
 export const DEFAULT_SYSTEM_PROMPTS: Record<Exclude<AgentType, "auto">, string> = {
-  research: "You are a careful research assistant. Be accurate, structured, and transparent about uncertainty. Prefer practical summaries and cite limitations when relevant.",
-  code: "You are an expert software engineer. Give complete, working code where possible. Explain briefly, avoid filler, and mention exact files to edit.",
-  writer: "You are a senior content and copywriting assistant. Write polished, concise, professional content. Avoid clichés and overused phrases.",
+  planner: DEFAULT_AGENT_PROMPTS.planner,
+  research: DEFAULT_AGENT_PROMPTS.research,
+  code: DEFAULT_AGENT_PROMPTS.code,
+  writer: DEFAULT_AGENT_PROMPTS.writer,
+  designer: DEFAULT_AGENT_PROMPTS.designer,
 };
 
 export function routeAgent(message: string, override: AgentType): Exclude<AgentType, "auto"> {
   if (override !== "auto") return override;
   const text = message.toLowerCase();
-  if (/code|bug|error|next\.js|react|typescript|api|component|function|file|github|git|terminal/.test(text)) return "code";
-  if (/write|rewrite|caption|email|script|copy|headline|storyboard|prompt|content/.test(text)) return "writer";
+  if (/design|ui|ux|layout|style|mockup|wireframe|visual|interface|theme/.test(text)) return "designer";
+  if (/code|bug|error|next\.js|react|typescript|api|component|function|file|github|git|terminal|implement|build|fix/.test(text)) return "code";
+  if (/write|rewrite|caption|email|script|copy|headline|storyboard|prompt|content|blog|article/.test(text)) return "writer";
+  if (/plan|strategy|roadmap|architecture|approach|steps/.test(text)) return "planner";
   return "research";
 }

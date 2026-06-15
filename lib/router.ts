@@ -1,49 +1,69 @@
 import { AppSettings, ProviderId, UploadedContextFile } from "./types";
 import { selectedModel } from "./storage";
+import { providerReady, readyProviders } from "./agent-routing";
 
 type Provider = Exclude<ProviderId, "auto">;
 
+const PROVIDER_ORDER: Provider[] = ["nvidia", "openai", "anthropic", "gemini", "xai"];
+
+function firstReady(settings: AppSettings, order: Provider[]): Provider | null {
+  for (const provider of order) {
+    if (providerReady(settings, provider)) return provider;
+  }
+  return null;
+}
+
 export function pickProvider(settings: AppSettings, message: string, files: UploadedContextFile[]): Provider {
-  if (settings.activeProvider !== "auto" && settings.providers[settings.activeProvider].enabled) return settings.activeProvider;
+  const ready = readyProviders(settings);
+
+  if (settings.activeProvider !== "auto") {
+    if (providerReady(settings, settings.activeProvider)) return settings.activeProvider;
+    if (ready.length) return ready[0];
+  }
+
+  if (ready.length === 1) return ready[0];
 
   const text = message.toLowerCase();
   const hasImage = files.some((file) => file.dataUrl?.startsWith("data:image"));
   const hasLongFile = files.some((file) => (file.text?.length || 0) > 7000);
 
   if (hasImage) {
-    if (settings.providers.gemini.enabled) return "gemini";
-    if (settings.providers.openai.enabled) return "openai";
-    if (settings.providers.anthropic.enabled) return "anthropic";
-    if (settings.providers.nvidia.enabled) return "nvidia";
+    const pick = firstReady(settings, ["gemini", "openai", "anthropic", "nvidia", "xai"]);
+    if (pick) return pick;
   }
 
   if (/code|bug|typescript|next|react|api|component|github|git|terminal|function/.test(text)) {
-    if (settings.providers.anthropic.enabled) return "anthropic";
-    if (settings.providers.openai.enabled) return "openai";
-    if (settings.providers.xai.enabled) return "xai";
+    const pick = firstReady(settings, ["nvidia", "openai", "anthropic", "xai", "gemini"]);
+    if (pick) return pick;
   }
 
   if (hasLongFile || /document|pdf|analyze|review|compare|summarize/.test(text)) {
-    if (settings.providers.anthropic.enabled) return "anthropic";
-    if (settings.providers.gemini.enabled) return "gemini";
-    if (settings.providers.openai.enabled) return "openai";
+    const pick = firstReady(settings, ["nvidia", "anthropic", "gemini", "openai", "xai"]);
+    if (pick) return pick;
   }
 
-  if (/latest|quick|fast|short/.test(text) && settings.providers.xai.enabled) return "xai";
+  if (/latest|quick|fast|short/.test(text)) {
+    const pick = firstReady(settings, ["xai", "nvidia", "openai", "gemini", "anthropic"]);
+    if (pick) return pick;
+  }
 
-  if (settings.providers.openai.enabled) return "openai";
-  if (settings.providers.anthropic.enabled) return "anthropic";
-  if (settings.providers.gemini.enabled) return "gemini";
-  if (settings.providers.xai.enabled) return "xai";
+  const defaultPick = firstReady(settings, PROVIDER_ORDER);
+  if (defaultPick) return defaultPick;
+
+  for (const provider of PROVIDER_ORDER) {
+    if (settings.providers[provider]?.enabled) return provider;
+  }
   return "nvidia";
 }
 
 export function fallbackProviders(settings: AppSettings, primary: Provider) {
-  const order: Provider[] = ["openai", "anthropic", "gemini", "xai", "nvidia"].filter((item) => item !== primary) as Provider[];
-  return order.map((provider) => ({
-    provider,
-    model: selectedModel(settings, provider),
-    apiKey: settings.providers[provider].apiKey,
-    enabled: settings.providers[provider].enabled,
-  }));
+  const order = PROVIDER_ORDER.filter((item) => item !== primary);
+  return order
+    .filter((provider) => providerReady(settings, provider))
+    .map((provider) => ({
+      provider,
+      model: selectedModel(settings, provider),
+      apiKey: settings.providers[provider].apiKey,
+      enabled: true,
+    }));
 }

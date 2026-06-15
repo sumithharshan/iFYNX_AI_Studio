@@ -9,6 +9,9 @@ export default function TopNav({
   model,
   instructionsActive,
   fallback,
+  contextTokens = 0,
+  contextBudget = 12000,
+  contextTrimmed = 0,
   onExport,
   onClear,
   onMenuClick,
@@ -17,10 +20,15 @@ export default function TopNav({
   model: string;
   instructionsActive: boolean;
   fallback: boolean;
+  contextTokens?: number;
+  contextBudget?: number;
+  contextTrimmed?: number;
   onExport: () => void;
   onClear: () => void;
   onMenuClick?: () => void;
 }) {
+  const contextPct = contextBudget ? Math.min(100, Math.round((contextTokens / contextBudget) * 100)) : 0;
+  const contextHot = contextPct >= 85;
   return (
     <header className="panel-surface relative z-10 flex items-center justify-between gap-3 border-b border-white/8 px-4 py-3">
       <div className="flex min-w-0 items-center gap-3">
@@ -47,6 +55,12 @@ export default function TopNav({
             {fallback ? (
               <span className="rounded-full border border-amber-400/20 bg-amber-400/10 px-2.5 py-1 text-[11px] font-semibold text-amber-200">
                 Fallback on
+              </span>
+            ) : null}
+            {contextTokens > 0 ? (
+              <span className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${contextHot ? "border-rose-400/20 bg-rose-400/10 text-rose-200" : "border-slate-400/20 bg-slate-400/10 text-slate-300"}`}>
+                Context ~{contextTokens.toLocaleString()} / {contextBudget.toLocaleString()}
+                {contextTrimmed > 0 ? ` · ${contextTrimmed} trimmed` : ""}
               </span>
             ) : null}
           </div>

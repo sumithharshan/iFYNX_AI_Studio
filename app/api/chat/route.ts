@@ -1,20 +1,14 @@
 import { ProviderChatRequest } from "@/lib/types";
+import { getResolvedApiKey } from "@/lib/server-api-keys";
+import { parseProviderError } from "@/lib/provider-errors";
 
-export const runtime = "edge";
+export const runtime = "nodejs";
 
 type Provider = ProviderChatRequest["provider"];
 type Result = { ok: true; response: Response; provider: Provider; model: string } | { ok: false; error: string; status: number };
 
-const ENV_KEYS: Record<Provider, string | undefined> = {
-  openai: process.env.OPENAI_API_KEY,
-  anthropic: process.env.ANTHROPIC_API_KEY,
-  gemini: process.env.GEMINI_API_KEY,
-  xai: process.env.XAI_API_KEY,
-  nvidia: process.env.NVIDIA_API_KEY,
-};
-
-function getKey(provider: Provider, passed?: string) {
-  return passed || ENV_KEYS[provider] || "";
+async function resolveKey(provider: Provider, passed?: string) {
+  return getResolvedApiKey(provider, passed);
 }
 
 function textFromContent(content: ProviderChatRequest["messages"][number]["content"]) {
@@ -117,7 +111,10 @@ async function callOpenAICompatible(req: ProviderChatRequest, baseUrl: string, k
       stream: req.stream,
     }),
   });
-  if (!upstream.ok) return { ok: false as const, error: await upstream.text(), status: upstream.status };
+  if (!upstream.ok) {
+    const raw = await upstream.text();
+    return { ok: false as const, error: parseProviderError(raw, req.provider), status: upstream.status };
+  }
   if (req.stream) return { ok: true as const, response: textStreamFromSSE(upstream, parser), provider: req.provider, model: req.model };
   const data = await upstream.json();
   return { ok: true as const, response: Response.json({ content: data.choices?.[0]?.message?.content || "" }), provider: req.provider, model: req.model };
@@ -140,7 +137,10 @@ async function callAnthropic(req: ProviderChatRequest, key: string) {
     headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({ model: req.model, max_tokens: req.maxTokens, temperature: req.temperature, system: req.systemPrompt, messages, stream: req.stream }),
   });
-  if (!upstream.ok) return { ok: false as const, error: await upstream.text(), status: upstream.status };
+  if (!upstream.ok) {
+    const raw = await upstream.text();
+    return { ok: false as const, error: parseProviderError(raw, req.provider), status: upstream.status };
+  }
   if (req.stream) return { ok: true as const, response: textStreamFromSSE(upstream, parseClaudeSSE), provider: req.provider, model: req.model };
   const data = await upstream.json();
   return { ok: true as const, response: Response.json({ content: data.content?.map((p: any) => p.text || "").join("") || "" }), provider: req.provider, model: req.model };
@@ -169,7 +169,10 @@ async function callGemini(req: ProviderChatRequest, key: string) {
       generationConfig: { temperature: req.temperature, maxOutputTokens: req.maxTokens },
     }),
   });
-  if (!upstream.ok) return { ok: false as const, error: await upstream.text(), status: upstream.status };
+  if (!upstream.ok) {
+    const raw = await upstream.text();
+    return { ok: false as const, error: parseProviderError(raw, req.provider), status: upstream.status };
+  }
   if (req.stream) return { ok: true as const, response: textStreamFromSSE(upstream, parseGeminiSSE), provider: req.provider, model: req.model };
   const data = await upstream.json();
   const content = data.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("") || "";
@@ -177,8 +180,8 @@ async function callGemini(req: ProviderChatRequest, key: string) {
 }
 
 async function callProvider(req: ProviderChatRequest): Promise<Result> {
-  const key = getKey(req.provider, req.apiKey);
-  if (!key) return { ok: false, error: `Missing ${req.provider} API key. Add it in Settings or .env.local.`, status: 400 };
+  const key = await resolveKey(req.provider, req.apiKey);
+  if (!key) return { ok: false, error: `Missing ${req.provider} API key. Add it in Settings, api-keys.local.md, or .env.local.`, status: 400 };
   if (!req.model) return { ok: false, error: `Missing model for ${req.provider}.`, status: 400 };
 
   if (req.provider === "openai") return callOpenAICompatible(req, "https://api.openai.com/v1", key);
@@ -192,9 +195,14 @@ async function attemptWithFallback(body: ProviderChatRequest) {
   const primary = await callProvider(body);
   if (primary.ok || !body.fallbackEnabled) return primary;
 
-  const fallbacks = (body.fallbackProviders || []).filter((item) => item.enabled && item.model && item.provider !== body.provider);
+  // Fall back only to providers listed by the client; resolve keys from file/env when the browser key is empty.
+  const fallbacks = (body.fallbackProviders || []).filter(
+    (item) => item.enabled && item.model && item.provider !== body.provider
+  );
   for (const item of fallbacks) {
-    const result = await callProvider({ ...body, provider: item.provider, model: item.model, apiKey: item.apiKey, stream: body.stream });
+    const apiKey = await resolveKey(item.provider, item.apiKey);
+    if (!apiKey) continue;
+    const result = await callProvider({ ...body, provider: item.provider, model: item.model, apiKey, stream: body.stream });
     if (result.ok) return result;
   }
   return primary;

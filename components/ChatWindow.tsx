@@ -3,14 +3,29 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AgentType, ChatMessage as ChatMessageType, ChatSession, UploadedContextFile } from "@/lib/types";
 import { activeInstruction, createEmptyChat, getActiveChatId, loadChats, loadSettings, saveChats, selectedModel, setActiveChatId, titleFromMessage, uid } from "@/lib/storage";
-import { routeAgent } from "@/lib/agents";
+import { hydrateSettingsWithServerKeys } from "@/lib/settings-keys";
+import { hydrateSettingsWithAgentPrompts } from "@/lib/settings-prompts";
+import { OrchestrationAgent } from "@/lib/agent-registry";
+import { planFromSteps, buildRuleBasedPlan, taskNeedsTeamOrchestration } from "@/lib/orchestrator";
+import type { PlanStep } from "@/lib/orchestrator";
 import { fileTextContext } from "@/lib/file-utils";
-import { pickProvider, fallbackProviders } from "@/lib/router";
+import type { AppSettings, ChatRequestMessage } from "@/lib/types";
+import { DEFAULT_CONTEXT_TOKEN_BUDGET, trimMessagesForContext } from "@/lib/context-budget";
 import AppShell from "./AppShell";
 import Sidebar from "./Sidebar";
 import TopNav from "./TopNav";
 import ChatInput, { ChatInputHandle } from "./ChatInput";
 import ChatMessageView from "./ChatMessage";
+import OrchestrationFlow from "./OrchestrationFlow";
+import PlanPreviewModal from "./PlanPreviewModal";
+import type { CollabEvent } from "./AgentCollaboration";
+
+type PendingRun = {
+  plan: PlanStep[];
+  chatId: string;
+  latestSettings: AppSettings;
+  apiMessages: ChatRequestMessage[];
+};
 
 export default function ChatWindow() {
   const [chats, setChats] = useState<ChatSession[]>([]);
@@ -19,10 +34,16 @@ export default function ChatWindow() {
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
   const [settings, setSettings] = useState(loadSettings());
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const isUserScrollingRef = useRef(false);
+  const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const lastPromptRef = useRef<{ content: string; files: UploadedContextFile[]; agent: AgentType } | null>(null);
   const inputRef = useRef<ChatInputHandle | null>(null);
+  const [collabEvents, setCollabEvents] = useState<CollabEvent[]>([]);
+  const [pendingPlan, setPendingPlan] = useState<PendingRun | null>(null);
+  const [contextTokens, setContextTokens] = useState(0);
+  const [contextTrimmed, setContextTrimmed] = useState(0);
 
   const activeChat = chats.find((chat) => chat.id === activeId);
   const activeProvider = settings.activeProvider;
@@ -30,8 +51,11 @@ export default function ChatWindow() {
   const instructionsActive = Boolean(activeInstruction(settings));
 
   useEffect(() => {
-    const loaded = loadSettings();
-    setSettings(loaded);
+    (async () => {
+      const withKeys = await hydrateSettingsWithServerKeys(loadSettings());
+      const merged = await hydrateSettingsWithAgentPrompts(withKeys);
+      setSettings(merged);
+    })();
     const stored = loadChats();
     const active = getActiveChatId();
     if (stored.length) {
@@ -46,7 +70,27 @@ export default function ChatWindow() {
     }
   }, []);
 
-  useEffect(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), [activeChat?.messages, loading]);
+  // Smart auto-scroll: only scroll if user is already near bottom
+  useEffect(() => {
+    const container = messagesContainerRef.current;
+    if (!container || isUserScrollingRef.current) return;
+    
+    const nearBottom = container.scrollHeight - (container.scrollTop + container.clientHeight) < 120;
+    if (nearBottom) {
+      setTimeout(() => {
+        container.scrollTop = container.scrollHeight;
+      }, 0);
+    }
+  }, [activeChat?.messages, loading]);
+
+  // Track when user is manually scrolling
+  const handleScroll = () => {
+    isUserScrollingRef.current = true;
+    if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
+    scrollTimeoutRef.current = setTimeout(() => {
+      isUserScrollingRef.current = false;
+    }, 1500);
+  };
 
   function commit(nextChats: ChatSession[]) {
     setChats(nextChats);
@@ -95,98 +139,252 @@ export default function ChatWindow() {
     ];
   }
 
-  function buildSystemPrompt(agent: Exclude<AgentType, "auto">, loadedSettings = loadSettings()) {
-    const instructions = activeInstruction(loadedSettings);
-    const agentPrompt = loadedSettings.systemPrompts[agent];
-    return [instructions ? `GLOBAL INSTRUCTIONS:\n${instructions}` : "", `AGENT INSTRUCTIONS:\n${agentPrompt}`].filter(Boolean).join("\n\n");
+
+  async function resolvePlan(
+    latestSettings: ReturnType<typeof loadSettings>,
+    content: string,
+    files: UploadedContextFile[],
+    apiMessages: ChatRequestMessage[],
+    override: AgentType
+  ): Promise<PlanStep[]> {
+    if (taskNeedsTeamOrchestration(content, files, override)) {
+      try {
+        const response = await fetch("/api/orchestrate/plan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ settings: latestSettings, content, files, messages: apiMessages }),
+        });
+        if (response.ok) {
+          const data = await response.json();
+          if (data.ok && Array.isArray(data.steps) && data.steps.length) {
+            return planFromSteps(latestSettings, apiMessages, data.steps);
+          }
+        }
+      } catch {
+        // fall through to rule-based plan
+      }
+    }
+    return buildRuleBasedPlan(latestSettings, content, files, apiMessages, override);
+  }
+
+  async function executePlanStep(
+    chatId: string,
+    step: PlanStep,
+    latestSettings: ReturnType<typeof loadSettings>,
+    controller: AbortController,
+    pushEvent: (e: CollabEvent) => void,
+    previousAgent: string | null
+  ): Promise<{ content: string; provider: string; model: string; agent: OrchestrationAgent } | null> {
+    const { provider, model, agent } = step;
+    const stepMessages = step.messages;
+    const providerConfig = latestSettings.providers[provider];
+
+    if (!providerConfig.enabled) {
+      const err = `Error: ${provider} is disabled in Settings.`;
+      updateChatById(chatId, (chat) => ({
+        ...chat,
+        messages: [...chat.messages, { id: uid("msg"), role: "assistant", content: err, agent, provider, model, createdAt: new Date().toISOString() }],
+        updatedAt: new Date().toISOString(),
+      }));
+      pushEvent({ id: uid("event"), agent, role: "assistant", content: err, status: "error", createdAt: new Date().toISOString(), provider, model });
+      return { content: err, provider, model, agent };
+    }
+
+    if (!providerConfig.apiKey?.trim()) {
+      const err = `Error: Missing ${provider} API key. Add it in Settings, api-keys.local.md, or .env.local.`;
+      updateChatById(chatId, (chat) => ({
+        ...chat,
+        messages: [...chat.messages, { id: uid("msg"), role: "assistant", content: err, agent, provider, model, createdAt: new Date().toISOString() }],
+        updatedAt: new Date().toISOString(),
+      }));
+      pushEvent({ id: uid("event"), agent, role: "assistant", content: err, status: "error", createdAt: new Date().toISOString(), provider, model });
+      return { content: err, provider, model, agent };
+    }
+
+    if (previousAgent && previousAgent !== agent) {
+      pushEvent({ id: uid("event"), agent: previousAgent as OrchestrationAgent, role: "assistant", content: `(handoff to ${agent})`, status: "done", createdAt: new Date().toISOString() });
+    }
+
+    const assistantId = uid("msg");
+    updateChatById(chatId, (chat) => ({
+      ...chat,
+      messages: [...chat.messages, { id: assistantId, role: "assistant", content: "", agent, provider, model, createdAt: new Date().toISOString() }],
+      updatedAt: new Date().toISOString(),
+    }));
+
+    const eventId = uid("event");
+    pushEvent({ id: eventId, agent, role: "assistant", content: "", status: "pending", createdAt: new Date().toISOString(), provider, model });
+    setStreamingMessageId(assistantId);
+
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        provider,
+        model,
+        apiKey: providerConfig.apiKey,
+        messages: stepMessages,
+        systemPrompt: step.systemPrompt,
+        temperature: step.temperature,
+        maxTokens: step.maxTokens,
+        stream: step.stream,
+        fallbackEnabled: step.fallbackEnabled,
+        fallbackProviders: step.fallbackProviders,
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const err = await response.text();
+      updateChatById(chatId, (chat) => ({
+        ...chat,
+        messages: chat.messages.map((message) => message.id === assistantId ? { ...message, content: err, provider, model } : message),
+        updatedAt: new Date().toISOString(),
+      }));
+      pushEvent({ id: eventId, agent, role: "assistant", content: err, status: "error", createdAt: new Date().toISOString(), provider, model });
+      setStreamingMessageId(null);
+      return { content: err, provider, model, agent };
+    }
+    const usedProvider = (response.headers.get("x-ai-provider") || provider) as typeof provider;
+    const usedModel = response.headers.get("x-ai-model") || model;
+
+    let full = "";
+    if (latestSettings.streaming && response.body) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      setCollabEvents((prev) => prev.map((ev) => ev.id === eventId ? { ...ev, status: "streaming" } : ev));
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (controller.signal.aborted) {
+          await reader.cancel();
+          break;
+        }
+        full += decoder.decode(value, { stream: true });
+        updateChatById(chatId, (chat) => ({
+          ...chat,
+          messages: chat.messages.map((message) => message.id === assistantId ? { ...message, content: full, provider: usedProvider, model: usedModel } : message),
+          updatedAt: new Date().toISOString(),
+        }));
+        setCollabEvents((prev) => prev.map((ev) => ev.id === eventId ? { ...ev, content: full, provider: usedProvider, model: usedModel } : ev));
+      }
+      setCollabEvents((prev) => prev.map((ev) => ev.id === eventId ? { ...ev, status: "done" } : ev));
+    } else {
+      const data = await response.json();
+      full = data.content || "No response received.";
+      updateChatById(chatId, (chat) => ({
+        ...chat,
+        messages: chat.messages.map((message) => message.id === assistantId ? { ...message, content: full, provider: usedProvider, model: usedModel } : message),
+        updatedAt: new Date().toISOString(),
+      }));
+      setCollabEvents((prev) => prev.map((ev) => ev.id === eventId ? { ...ev, content: full, provider: usedProvider, model: usedModel, status: "done" } : ev));
+    }
+
+    setStreamingMessageId(null);
+    return { content: full, provider: usedProvider, model: usedModel, agent };
+  }
+
+  async function runPlan(
+    plan: PlanStep[],
+    chatId: string,
+    latestSettings: AppSettings,
+    apiMessages: ChatRequestMessage[],
+    controller: AbortController
+  ) {
+    function pushEvent(e: CollabEvent) {
+      setCollabEvents((prev) => [...prev, e]);
+    }
+
+    let workingMessages = apiMessages;
+    let previousAgent: string | null = null;
+
+    for (const step of plan) {
+      const stepWithMessages = { ...step, messages: workingMessages };
+      const result = await executePlanStep(chatId, stepWithMessages, latestSettings, controller, pushEvent, previousAgent);
+      if (!result) continue;
+      workingMessages = [...workingMessages, { role: "assistant", content: result.content }];
+      previousAgent = result.agent;
+    }
   }
 
   async function sendMessage(content: string, override: AgentType, files: UploadedContextFile[], seedMessages?: ChatMessageType[]) {
-    const latestSettings = loadSettings();
+    let latestSettings = await hydrateSettingsWithServerKeys(loadSettings());
+    latestSettings = await hydrateSettingsWithAgentPrompts(latestSettings, { persist: false });
     setSettings(latestSettings);
     if (!activeChat) return;
 
     const chatId = activeChat.id;
     const previousMessages = seedMessages ?? activeChat.messages;
-    const provider = pickProvider(latestSettings, content, files);
-    const model = selectedModel(latestSettings, provider);
-    const providerConfig = latestSettings.providers[provider];
-
-    if (!providerConfig.enabled) {
-      alert(`${provider} is disabled in Settings.`);
-      return;
-    }
-
-    const agent = routeAgent(content, override);
     const now = new Date().toISOString();
     const userMessage: ChatMessageType = { id: uid("msg"), role: "user", content, files, createdAt: now };
-    const assistantId = uid("msg");
-    const assistantMessage: ChatMessageType = { id: assistantId, role: "assistant", content: "", agent, provider, model, createdAt: now };
 
     lastPromptRef.current = { content, files, agent: override };
 
     updateChatById(chatId, (chat) => ({
       ...chat,
       title: chat.messages.length ? chat.title : titleFromMessage(content || files[0]?.name || "New chat"),
-      messages: seedMessages ? [...seedMessages, userMessage, assistantMessage] : [...chat.messages, userMessage, assistantMessage],
+      messages: seedMessages ? [...seedMessages, userMessage] : [...chat.messages, userMessage],
       updatedAt: now,
     }));
 
     setLoading(true);
-    setStreamingMessageId(assistantId);
+    setCollabEvents([]);
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
     try {
-      const apiMessages = [
+      const apiMessages: ChatRequestMessage[] = [
         ...previousMessages.filter((message) => message.role === "user" || message.role === "assistant").map((message) => ({ role: message.role as "user" | "assistant", content: message.content })),
-        { role: "user" as const, content: buildCurrentUserPayload(content, files) },
+        { role: "user", content: buildCurrentUserPayload(content, files) },
       ];
 
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider,
-          model,
-          apiKey: providerConfig.apiKey,
-          messages: apiMessages,
-          systemPrompt: buildSystemPrompt(agent, latestSettings),
-          temperature: latestSettings.temperature,
-          maxTokens: latestSettings.maxTokens,
-          stream: latestSettings.streaming,
-          fallbackEnabled: latestSettings.fallbackEnabled,
-          fallbackProviders: fallbackProviders(latestSettings, provider),
-        }),
-        signal: controller.signal,
-      });
+      const { messages: trimmedMessages, trimmed, tokens } = trimMessagesForContext(apiMessages, DEFAULT_CONTEXT_TOKEN_BUDGET);
+      setContextTokens(tokens);
+      setContextTrimmed(trimmed);
 
-      if (!response.ok) throw new Error(await response.text());
-      const usedProvider = (response.headers.get("x-ai-provider") || provider) as typeof provider;
-      const usedModel = response.headers.get("x-ai-model") || model;
+      const plan = await resolvePlan(latestSettings, content, files, trimmedMessages, override);
 
-      if (latestSettings.streaming && response.body) {
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let full = "";
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (controller.signal.aborted) {
-            await reader.cancel();
-            break;
-          }
-          full += decoder.decode(value, { stream: true });
-          updateChatById(chatId, (chat) => ({ ...chat, messages: chat.messages.map((message) => message.id === assistantId ? { ...message, content: full, provider: usedProvider, model: usedModel } : message), updatedAt: new Date().toISOString() }));
-        }
-      } else {
-        const data = await response.json();
-        updateChatById(chatId, (chat) => ({ ...chat, messages: chat.messages.map((message) => message.id === assistantId ? { ...message, content: data.content || "No response received.", provider: usedProvider, model: usedModel } : message), updatedAt: new Date().toISOString() }));
+      if (plan.length > 1 && taskNeedsTeamOrchestration(content, files, override)) {
+        setPendingPlan({ plan, chatId, latestSettings, apiMessages: trimmedMessages });
+        setLoading(false);
+        return;
       }
+
+      await runPlan(plan, chatId, latestSettings, trimmedMessages, controller);
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
       const message = error instanceof Error ? error.message : "Something went wrong.";
-      updateChatById(chatId, (chat) => ({ ...chat, messages: chat.messages.map((item) => item.id === assistantId ? { ...item, content: `Error: ${message}` } : item), updatedAt: new Date().toISOString() }));
+      updateChatById(chatId, (chat) => ({ ...chat, messages: [...chat.messages, { id: uid("msg"), role: "assistant", content: `Error: ${message}`, createdAt: new Date().toISOString() }], updatedAt: new Date().toISOString() }));
+    } finally {
+      abortControllerRef.current = null;
+      setLoading(false);
+      setStreamingMessageId(null);
+    }
+  }
+
+  function cancelPendingPlan() {
+    setPendingPlan(null);
+    setLoading(false);
+  }
+
+  async function confirmPendingPlan() {
+    if (!pendingPlan) return;
+    const pending = pendingPlan;
+    setPendingPlan(null);
+    setLoading(true);
+    setCollabEvents([]);
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    try {
+      await runPlan(pending.plan, pending.chatId, pending.latestSettings, pending.apiMessages, controller);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      const message = error instanceof Error ? error.message : "Something went wrong.";
+      updateChatById(pending.chatId, (chat) => ({
+        ...chat,
+        messages: [...chat.messages, { id: uid("msg"), role: "assistant", content: `Error: ${message}`, createdAt: new Date().toISOString() }],
+        updatedAt: new Date().toISOString(),
+      }));
     } finally {
       abortControllerRef.current = null;
       setLoading(false);
@@ -255,46 +453,62 @@ export default function ChatWindow() {
             model={activeModel}
             instructionsActive={instructionsActive}
             fallback={settings.fallbackEnabled}
+            contextTokens={contextTokens}
+            contextBudget={DEFAULT_CONTEXT_TOKEN_BUDGET}
+            contextTrimmed={contextTrimmed}
             onExport={exportChat}
             onClear={clearActiveChat}
             onMenuClick={() => setSidebarOpen(true)}
           />
-          <div className="thin-scrollbar mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-5 overflow-y-auto px-4 py-6 sm:px-6">
-            {activeChat?.messages.length ? (
-              activeChat.messages.map((message) => (
-                <ChatMessageView
-                  key={message.id}
-                  message={message}
-                  isStreaming={message.id === streamingMessageId}
-                  onEdit={editUserMessage}
-                  onRegenerate={message.role === "assistant" ? regenerate : undefined}
-                />
-              ))
-            ) : (
-              <div className="panel-surface my-auto rounded-[2rem] p-8 text-center shadow-glow sm:p-10">
-                <p className="text-xs font-medium uppercase tracking-[0.32em] text-blue-300">Unified AI Chat Studio</p>
-                <h1 className="mt-4 text-3xl font-bold tracking-tight text-white sm:text-4xl">
-                  One Workspace for every AI Agent
-                </h1>
-                <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-slate-400">
-                  Route across OpenAI, Claude, Gemini, Grok, and NVIDIA. Upload files, paste screenshots, edit prompts,
-                  stop generation, and fall back automatically when a provider fails.
-                </p>
-                <div className="mx-auto mt-8 grid max-w-xl gap-3 text-left sm:grid-cols-3">
-                  {[
-                    ["Auto routing", "Pick the best provider per message"],
-                    ["File context", "PDFs, images, and pasted screenshots"],
-                    ["Local settings", "API keys stay in your browser"],
-                  ].map(([title, detail]) => (
-                    <div key={title} className="rounded-2xl border border-white/8 bg-white/[0.03] px-4 py-3">
-                      <p className="text-sm font-semibold text-slate-100">{title}</p>
-                      <p className="mt-1 text-xs leading-5 text-slate-500">{detail}</p>
+          <PlanPreviewModal
+            plan={pendingPlan?.plan || []}
+            open={Boolean(pendingPlan)}
+            onConfirm={confirmPendingPlan}
+            onCancel={cancelPendingPlan}
+          />
+          <div className="flex flex-col min-h-0 flex-1 w-full">
+            <div className="flex-shrink-0 mx-auto w-full max-w-6xl px-4 sm:px-6 py-4 border-b border-white/5">
+              <OrchestrationFlow events={collabEvents} />
+            </div>
+
+            <div ref={messagesContainerRef} onScroll={handleScroll} className="thin-scrollbar flex-1 overflow-y-auto">
+              <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-6 flex flex-col gap-5">
+                {activeChat?.messages.length ? (
+                  activeChat.messages.map((message) => (
+                    <ChatMessageView
+                      key={message.id}
+                      message={message}
+                      isStreaming={message.id === streamingMessageId}
+                      onEdit={editUserMessage}
+                      onRegenerate={message.role === "assistant" ? regenerate : undefined}
+                    />
+                  ))
+                ) : (
+                  <div className="panel-surface my-auto rounded-[2rem] p-8 text-center shadow-glow sm:p-10">
+                    <p className="text-xs font-medium uppercase tracking-[0.32em] text-blue-300">Unified AI Chat Studio</p>
+                    <h1 className="mt-4 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+                      One Workspace for every AI Agent
+                    </h1>
+                    <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-slate-400">
+                      Route across OpenAI, Claude, Gemini, Grok, and NVIDIA. Upload files, paste screenshots, edit prompts,
+                      stop generation, and fall back automatically when a provider fails.
+                    </p>
+                    <div className="mx-auto mt-8 grid max-w-xl gap-3 text-left sm:grid-cols-3">
+                      {[
+                        ["Auto routing", "Pick the best provider per message"],
+                        ["File context", "PDFs, images, and pasted screenshots"],
+                        ["Local settings", "API keys stay in your browser"],
+                      ].map(([title, detail]) => (
+                        <div key={title} className="rounded-2xl border border-white/8 bg-white/[0.03] px-4 py-3">
+                          <p className="text-sm font-semibold text-slate-100">{title}</p>
+                          <p className="mt-1 text-xs leading-5 text-slate-500">{detail}</p>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
+                  </div>
+                )}
               </div>
-            )}
-            <div ref={bottomRef} />
+            </div>
           </div>
           <div className="relative z-20 mx-auto w-full max-w-6xl shrink-0 border-t border-white/8 bg-[#060a12]/92 px-4 pb-4 pt-3 backdrop-blur-xl sm:px-6">
             <ChatInput ref={inputRef} onSend={sendMessage} disabled={loading} isGenerating={loading} onStop={stopGeneration} />

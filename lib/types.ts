@@ -1,5 +1,5 @@
 export type ProviderId = "auto" | "openai" | "anthropic" | "gemini" | "xai" | "nvidia";
-export type AgentType = "auto" | "research" | "code" | "writer";
+export type AgentType = "auto" | "planner" | "research" | "code" | "writer" | "designer";
 export type ChatRole = "user" | "assistant" | "system";
 
 export type ModelCapability = "chat" | "code" | "vision" | "long-context" | "fast" | "reasoning";

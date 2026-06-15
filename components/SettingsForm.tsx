@@ -5,7 +5,10 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AppSettings, ProviderId } from "@/lib/types";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, selectedModel, uid } from "@/lib/storage";
+import { hydrateSettingsWithServerKeys } from "@/lib/settings-keys";
+import { hydrateSettingsWithAgentPrompts } from "@/lib/settings-prompts";
 import { MODELS, PROVIDER_LABELS, modelsForProvider } from "@/lib/model-registry";
+import { isModelAvailable, loadModelAvailability, saveModelAvailability } from "@/lib/model-availability";
 import { parseFiles } from "@/lib/file-utils";
 
 type Provider = Exclude<ProviderId, "auto">;
@@ -16,8 +19,26 @@ export default function SettingsForm() {
   const [activeTab, setActiveTab] = useState<Provider>("openai");
   const [showKeys, setShowKeys] = useState<Record<string, boolean>>({});
   const [status, setStatus] = useState("");
+  const [fileKeyStatus, setFileKeyStatus] = useState<Partial<Record<Provider, boolean>>>({});
+  const [modelAvailability, setModelAvailability] = useState(loadModelAvailability());
 
-  useEffect(() => setSettings(loadSettings()), []);
+  useEffect(() => {
+    (async () => {
+      const withKeys = await hydrateSettingsWithServerKeys(loadSettings());
+      const merged = await hydrateSettingsWithAgentPrompts(withKeys);
+      setSettings(merged);
+      setModelAvailability(loadModelAvailability());
+      try {
+        const response = await fetch("/api/keys", { cache: "no-store" });
+        if (response.ok) {
+          const data = await response.json();
+          setFileKeyStatus(data.fileStatus || {});
+        }
+      } catch {
+        // ignore
+      }
+    })();
+  }, []);
 
   const activeProviderSettings = settings.providers[activeTab];
   const activeModels = useMemo(() => modelsForProvider(activeTab), [activeTab]);
@@ -39,6 +60,73 @@ export default function SettingsForm() {
     setSettings(DEFAULT_SETTINGS);
     saveSettings(DEFAULT_SETTINGS);
     setStatus("Settings reset.");
+  }
+
+  async function loadKeysFromFile() {
+    setStatus("Loading keys from api-keys.local.md...");
+    try {
+      const withKeys = await hydrateSettingsWithServerKeys(loadSettings());
+      const merged = await hydrateSettingsWithAgentPrompts(withKeys);
+      setSettings(merged);
+      saveSettings(merged);
+      const response = await fetch("/api/keys", { cache: "no-store" });
+      if (!response.ok) throw new Error(await response.text());
+      const data = await response.json();
+      setFileKeyStatus(data.fileStatus || {});
+      setStatus("Loaded keys from api-keys.local.md and saved to browser storage.");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Failed to load api-keys.local.md.");
+    }
+  }
+
+  async function saveKeysToFile() {
+    setStatus("Saving keys to api-keys.local.md...");
+    try {
+      const keys = Object.fromEntries(PROVIDERS.map((provider) => [provider, settings.providers[provider].apiKey])) as Record<Provider, string>;
+      const response = await fetch("/api/keys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keys }),
+      });
+      if (!response.ok) throw new Error(await response.text());
+      const data = await response.json();
+      setFileKeyStatus(data.status || {});
+      saveSettings(settings);
+      setStatus("Saved all provider keys to api-keys.local.md and browser storage.");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Failed to save api-keys.local.md.");
+    }
+  }
+
+  async function syncAgentPrompts() {
+    setStatus("Syncing agent prompts from app/*.agent.md...");
+    try {
+      const merged = await hydrateSettingsWithAgentPrompts(settings, { persist: true, force: true });
+      setSettings(merged);
+      setStatus("Agent prompts synced from planner.agent.md, coder.agent.md, and designer.agent.md.");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Failed to sync agent prompts.");
+    }
+  }
+
+  async function refreshAvailableModels(provider: Provider) {
+    setStatus(`Checking models available for ${PROVIDER_LABELS[provider]}...`);
+    try {
+      const response = await fetch("/api/models", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider, apiKey: settings.providers[provider].apiKey }),
+      });
+      if (!response.ok) throw new Error(await response.text());
+      const data = await response.json();
+      const list = (data.registryAvailable?.length ? data.registryAvailable : data.models) as string[];
+      const next = { ...loadModelAvailability(), [provider]: list };
+      saveModelAvailability(next);
+      setModelAvailability(next);
+      setStatus(`${PROVIDER_LABELS[provider]}: ${list.length} models available for your key.`);
+    } catch (error) {
+      setStatus(error instanceof Error ? `${PROVIDER_LABELS[provider]} model check failed: ${error.message}` : "Model check failed.");
+    }
   }
 
   async function test(provider: Provider) {
@@ -89,7 +177,7 @@ export default function SettingsForm() {
             <p className="text-xs font-medium uppercase tracking-[0.32em] text-blue-300">Settings</p>
             <h1 className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">Multi-AI Studio Configuration</h1>
             <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-400">
-              Add API keys for OpenAI, Claude, Gemini, Grok/xAI, and NVIDIA. Keys are stored locally in your browser unless you use .env.local server keys.
+              Add API keys in the browser, in <code className="text-slate-300">api-keys.local.md</code> at the project root, or in <code className="text-slate-300">.env.local</code>.
             </p>
           </div>
           <Link href="/chat" className="btn-ghost rounded-2xl px-4 py-2 text-sm">
@@ -118,7 +206,7 @@ export default function SettingsForm() {
                     value={activeProviderSettings.apiKey}
                     onChange={(event) => updateProvider(activeTab, { apiKey: event.target.value })}
                     type={showKeys[activeTab] ? "text" : "password"}
-                    placeholder={`${PROVIDER_LABELS[activeTab]} API key or leave empty for .env.local`}
+                    placeholder={`${PROVIDER_LABELS[activeTab]} API key, api-keys.local.md, or .env.local`}
                     className="w-full rounded-2xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-slate-100 outline-none focus:border-blue-400/50"
                   />
                   <button onClick={() => setShowKeys((prev) => ({ ...prev, [activeTab]: !prev[activeTab] }))} className="rounded-2xl border border-white/10 px-4 text-sm text-slate-300 hover:bg-white/10">{showKeys[activeTab] ? "Hide" : "Show"}</button>
@@ -126,9 +214,25 @@ export default function SettingsForm() {
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-medium text-slate-300">Model</label>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-sm font-medium text-slate-300">Model</label>
+                  <button
+                    type="button"
+                    onClick={() => refreshAvailableModels(activeTab)}
+                    className="rounded-xl border border-white/10 px-3 py-1 text-[11px] text-slate-300 hover:bg-white/10"
+                  >
+                    Refresh available models
+                  </button>
+                </div>
                 <select value={activeProviderSettings.model} onChange={(event) => updateProvider(activeTab, { model: event.target.value })} className="w-full rounded-2xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-slate-100 outline-none focus:border-blue-400/50">
-                  {activeModels.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+                  {activeModels.map((model) => {
+                    const available = isModelAvailable(activeTab, model.id, modelAvailability);
+                    return (
+                      <option key={model.id} value={model.id}>
+                        {model.label}{available === false ? " (not on your account)" : available ? " ✓" : ""}
+                      </option>
+                    );
+                  })}
                   <option value="custom">Custom model ID</option>
                 </select>
                 {activeProviderSettings.model === "custom" ? <input value={activeProviderSettings.customModel} onChange={(event) => updateProvider(activeTab, { customModel: event.target.value })} placeholder="Exact model ID" className="mt-3 w-full rounded-2xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-slate-100 outline-none focus:border-blue-400/50" /> : null}
@@ -148,6 +252,24 @@ export default function SettingsForm() {
           </section>
 
           <aside className="space-y-5">
+            <section className="panel-surface rounded-3xl p-5">
+              <h2 className="text-lg font-semibold text-white">API keys file</h2>
+              <p className="mt-2 text-xs leading-5 text-slate-400">
+                Store keys in <code className="text-slate-300">api-keys.local.md</code> (gitignored). Copy from <code className="text-slate-300">api-keys.example.md</code>.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button onClick={loadKeysFromFile} className="rounded-2xl border border-white/10 px-4 py-2 text-xs text-slate-200 hover:bg-white/10">Load from file</button>
+                <button onClick={saveKeysToFile} className="rounded-2xl border border-blue-400/30 bg-blue-500/10 px-4 py-2 text-xs text-blue-100 hover:bg-blue-500/20">Save to file</button>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {PROVIDERS.map((provider) => (
+                  <span key={provider} className={`rounded-full border px-2 py-0.5 text-[10px] ${fileKeyStatus[provider] ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-200" : "border-white/10 text-slate-500"}`}>
+                    {PROVIDER_LABELS[provider]}{fileKeyStatus[provider] ? " ✓" : ""}
+                  </span>
+                ))}
+              </div>
+            </section>
+
             <section className="panel-surface rounded-3xl p-5">
               <h2 className="text-lg font-semibold text-white">Chat behavior</h2>
               <div className="mt-4 space-y-3">
@@ -178,9 +300,13 @@ export default function SettingsForm() {
             </section>
 
             <section className="panel-surface rounded-3xl p-5">
-              <h2 className="text-lg font-semibold text-white">Agent prompts</h2>
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-lg font-semibold text-white">Agent prompts</h2>
+                <button onClick={syncAgentPrompts} className="btn-ghost rounded-xl px-3 py-2 text-xs">Sync from .agent.md</button>
+              </div>
+              <p className="mt-2 text-xs text-slate-500">Loads planner.agent.md, coder.agent.md, designer.agent.md from the app folder.</p>
               <div className="mt-4 space-y-3">
-                {(["research", "code", "writer"] as const).map((agent) => <div key={agent}><label className="mb-1 block text-xs font-semibold capitalize text-slate-400">{agent}</label><textarea value={settings.systemPrompts[agent]} onChange={(event) => setSettings((prev) => ({ ...prev, systemPrompts: { ...prev.systemPrompts, [agent]: event.target.value } }))} rows={4} className="w-full resize-none rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-xs leading-5 text-slate-200 outline-none" /></div>)}
+                {(["planner", "research", "code", "writer", "designer"] as const).map((agent) => <div key={agent}><label className="mb-1 block text-xs font-semibold capitalize text-slate-400">{agent}</label><textarea value={settings.systemPrompts[agent]} onChange={(event) => setSettings((prev) => ({ ...prev, systemPrompts: { ...prev.systemPrompts, [agent]: event.target.value } }))} rows={4} className="w-full resize-none rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-xs leading-5 text-slate-200 outline-none" /></div>)}
               </div>
             </section>
           </aside>

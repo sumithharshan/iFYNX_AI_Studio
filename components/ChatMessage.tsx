@@ -26,6 +26,7 @@ export default function ChatMessage({ message, isStreaming, onEdit, onRegenerate
         <div className="mb-2 flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">{isUser ? "You" : "AI"}</span>
+            {!isUser && message.agent ? <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] capitalize text-slate-300">{message.agent}</span> : null}
             {!isUser && message.provider ? <ProviderBadge provider={message.provider} model={message.model} /> : null}
             {message.stopped ? <span className="rounded-full border border-rose-400/20 bg-rose-400/10 px-2 py-0.5 text-[11px] text-rose-200">Stopped</span> : null}
           </div>
