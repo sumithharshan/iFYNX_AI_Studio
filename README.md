@@ -39,6 +39,7 @@
 | **Fallback** | If primary provider fails, tries other keyed providers |
 | **Streaming** | Real-time token streaming with stop button |
 | **File context** | Upload TXT, MD, JSON, CSV, PDF, images; paste screenshots |
+| **Image generation** | Gemini Flash Image (free tier) or Pro/Imagen (paid tier) via chat Image mode |
 | **Local persistence** | Chats and settings in browser `localStorage` |
 | **Key file sync** | Optional `api-keys.local.md` for dev (gitignored) |
 
@@ -67,10 +68,11 @@
 
 **Key design choices**
 
-- API keys resolve in order: **browser Settings → `api-keys.local.md` → `.env.local`**
+- LLM calls go through the **`@earendil-works/pi-ai`** unified engine (`lib/pi-ai-adapter.ts`); set `AI_ENGINE=native` to use the legacy built-in fetch path
+- API keys resolve in order: **browser Settings → `api-keys.local.md` → `.env.local`** and are always passed explicitly to the engine (never auto-read)
 - NVIDIA uses your **Settings model** (not hardcoded role models) to avoid 404 “model not on account” errors
 - Context is **trimmed** (~12k token budget) before long chats are sent
-- Production `/api/keys` returns **masked keys only** (no full secrets)
+- Production `/api/keys` returns **masked keys only** (GET) and **rejects writes** (POST → `403`)
 
 ---
 
@@ -109,7 +111,7 @@ Use **Settings → Refresh available models** for NVIDIA, OpenAI, and xAI to see
 
 ### Prerequisites
 
-- **Node.js** 18+ (20+ recommended)
+- **Node.js** 22.19+ (required by the `@earendil-works/pi-ai` engine)
 - npm
 - At least one provider API key
 
@@ -242,8 +244,9 @@ Frontmatter is stripped; markdown body becomes the system prompt.
 | Route | Method | Description |
 |-------|--------|-------------|
 | `/api/chat` | POST | Main chat completion (all providers) |
+| `/api/generate-image` | POST | Gemini image generation (free/paid tier from Settings) |
 | `/api/orchestrate/plan` | POST | LLM planner → JSON steps |
-| `/api/keys` | GET/POST | Read/write `api-keys.local.md` (POST dev only) |
+| `/api/keys` | GET/POST | Read/write `api-keys.local.md` (POST returns `403` in production) |
 | `/api/models` | POST | List models available for your key |
 | `/api/agent-prompts` | GET | Load prompts from `app/*.agent.md` |
 | `/api/test-provider` | POST | Connection test for Settings |
@@ -264,6 +267,7 @@ npm test         # Vitest unit tests
 
 - **Next.js 15** (App Router)
 - **React 19** + TypeScript
+- **[@earendil-works/pi-ai](https://www.npmjs.com/package/@earendil-works/pi-ai)** unified LLM engine
 - **Tailwind CSS 4**
 - **Vitest** for orchestrator/context tests
 
@@ -290,8 +294,9 @@ Tests cover orchestrator planning, agent routing, and context window trimming.
 
 1. Push repo to GitHub (do **not** include `api-keys.local.md`).
 2. Import project in Vercel.
-3. Add environment variables (same as `.env.local`).
-4. Deploy.
+3. Set the project **Node.js version to 22.x** (Settings → General) — required by the pi-ai engine.
+4. Add environment variables (same as `.env.local`). **Required for image generation:** `GEMINI_API_KEY`.
+5. Deploy.
 
 `api-keys.local.md` does **not** exist on Vercel — use **Environment Variables** only.
 
@@ -327,6 +332,7 @@ app/
 components/              # UI (ChatWindow, OrchestrationFlow, etc.)
 lib/
   orchestrator.ts        # Plan building & execution helpers
+  pi-ai-adapter.ts       # Maps app types ↔ @earendil-works/pi-ai engine
   agent-registry.ts      # Agent defaults & NVIDIA preferences
   agent-routing.ts       # Provider/model per role
   server-api-keys.ts     # Parse api-keys.local.md

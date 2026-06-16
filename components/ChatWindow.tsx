@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AgentType, ChatMessage as ChatMessageType, ChatSession, UploadedContextFile } from "@/lib/types";
+import { AgentType, ChatMessage as ChatMessageType, ChatSession, ProviderId, UploadedContextFile } from "@/lib/types";
 import { activeInstruction, createEmptyChat, getActiveChatId, loadChats, loadSettings, saveChats, selectedModel, setActiveChatId, titleFromMessage, uid } from "@/lib/storage";
 import { hydrateSettingsWithServerKeys } from "@/lib/settings-keys";
 import { hydrateSettingsWithAgentPrompts } from "@/lib/settings-prompts";
+import { chatModelOptions, normalizeChatModelChoice } from "@/lib/chat-models";
+import { imageModelLabel, resolveImageModel } from "@/lib/image-generation";
 import { OrchestrationAgent } from "@/lib/agent-registry";
 import { planFromSteps, buildRuleBasedPlan, taskNeedsTeamOrchestration } from "@/lib/orchestrator";
 import type { PlanStep } from "@/lib/orchestrator";
@@ -15,7 +17,7 @@ import { BRAND } from "@/lib/brand";
 import AppShell from "./AppShell";
 import Sidebar from "./Sidebar";
 import TopNav from "./TopNav";
-import ChatInput, { ChatInputHandle } from "./ChatInput";
+import ChatInput, { ChatInputHandle, ChatInputMode } from "./ChatInput";
 import ChatMessageView from "./ChatMessage";
 import OrchestrationFlow from "./OrchestrationFlow";
 import PlanPreviewModal from "./PlanPreviewModal";
@@ -39,16 +41,21 @@ export default function ChatWindow() {
   const isUserScrollingRef = useRef(false);
   const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
-  const lastPromptRef = useRef<{ content: string; files: UploadedContextFile[]; agent: AgentType } | null>(null);
+  const lastPromptRef = useRef<{ content: string; files: UploadedContextFile[]; agent: AgentType; provider: ProviderId } | null>(null);
   const inputRef = useRef<ChatInputHandle | null>(null);
   const [collabEvents, setCollabEvents] = useState<CollabEvent[]>([]);
   const [pendingPlan, setPendingPlan] = useState<PendingRun | null>(null);
   const [contextTokens, setContextTokens] = useState(0);
   const [contextTrimmed, setContextTrimmed] = useState(0);
+  const [chatProvider, setChatProvider] = useState<ProviderId>(() => normalizeChatModelChoice(loadSettings(), loadSettings().activeProvider));
 
   const activeChat = chats.find((chat) => chat.id === activeId);
-  const activeProvider = settings.activeProvider;
-  const activeModel = useMemo(() => activeProvider === "auto" ? "Smart routing" : selectedModel(settings, activeProvider), [settings, activeProvider]);
+  const modelOptions = useMemo(() => chatModelOptions(settings), [settings]);
+  const activeProvider = chatProvider;
+  const activeModel = useMemo(() => {
+    if (chatProvider === "auto") return "Smart routing";
+    return selectedModel(settings, chatProvider);
+  }, [chatProvider, settings]);
   const instructionsActive = Boolean(activeInstruction(settings));
 
   useEffect(() => {
@@ -56,6 +63,7 @@ export default function ChatWindow() {
       const withKeys = await hydrateSettingsWithServerKeys(loadSettings());
       const merged = await hydrateSettingsWithAgentPrompts(withKeys);
       setSettings(merged);
+      setChatProvider((current) => normalizeChatModelChoice(merged, current));
     })();
     const stored = loadChats();
     const active = getActiveChatId();
@@ -70,6 +78,10 @@ export default function ChatWindow() {
       setActiveChatId(chat.id);
     }
   }, []);
+
+  useEffect(() => {
+    setChatProvider((current) => normalizeChatModelChoice(settings, current));
+  }, [settings]);
 
   // Smart auto-scroll: only scroll if user is already near bottom
   useEffect(() => {
@@ -308,18 +320,137 @@ export default function ChatWindow() {
     }
   }
 
-  async function sendMessage(content: string, override: AgentType, files: UploadedContextFile[], seedMessages?: ChatMessageType[]) {
+  async function sendImageMessage(
+    content: string,
+    files: UploadedContextFile[],
+    latestSettings: AppSettings,
+    chatId: string,
+    controller: AbortController
+  ) {
+    if (!latestSettings.imageGeneration.enabled) {
+      const err = "Image generation is disabled. Enable it in Settings → Image generation.";
+      updateChatById(chatId, (chat) => ({
+        ...chat,
+        messages: [...chat.messages, { id: uid("msg"), role: "assistant", content: err, provider: "gemini", createdAt: new Date().toISOString() }],
+        updatedAt: new Date().toISOString(),
+      }));
+      return;
+    }
+
+    const geminiKey = latestSettings.providers.gemini.apiKey?.trim();
+    if (!geminiKey) {
+      const err = "Missing Gemini API key. Add GEMINI_API_KEY in Settings for image generation.";
+      updateChatById(chatId, (chat) => ({
+        ...chat,
+        messages: [...chat.messages, { id: uid("msg"), role: "assistant", content: err, provider: "gemini", createdAt: new Date().toISOString() }],
+        updatedAt: new Date().toISOString(),
+      }));
+      return;
+    }
+
+    const modelId = resolveImageModel(latestSettings.imageGeneration);
+    const assistantId = uid("msg");
+    updateChatById(chatId, (chat) => ({
+      ...chat,
+      messages: [...chat.messages, { id: assistantId, role: "assistant", content: "Generating image…", provider: "gemini", model: modelId, createdAt: new Date().toISOString() }],
+      updatedAt: new Date().toISOString(),
+    }));
+    setStreamingMessageId(assistantId);
+
+    const referenceDataUrl = files.find((file) => file.dataUrl?.startsWith("data:image"))?.dataUrl;
+
+    try {
+      const response = await fetch("/api/generate-image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: content,
+          apiKey: geminiKey,
+          imageGeneration: latestSettings.imageGeneration,
+          referenceDataUrl,
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const err = await response.text();
+        updateChatById(chatId, (chat) => ({
+          ...chat,
+          messages: chat.messages.map((message) => message.id === assistantId ? { ...message, content: err } : message),
+          updatedAt: new Date().toISOString(),
+        }));
+        return;
+      }
+
+      const data = await response.json() as {
+        images?: Array<{ mimeType: string; dataUrl: string }>;
+        text?: string;
+        model?: string;
+        modelLabel?: string;
+        tier?: string;
+      };
+
+      const generatedFiles: UploadedContextFile[] = (data.images || []).map((image, index) => ({
+        id: uid("img"),
+        name: `generated-${index + 1}.${image.mimeType.split("/")[1] || "png"}`,
+        type: image.mimeType,
+        size: 0,
+        dataUrl: image.dataUrl,
+      }));
+
+      const caption = [
+        data.text,
+        `Generated with **${data.modelLabel || imageModelLabel(modelId)}** (${data.tier || latestSettings.imageGeneration.accountTier} tier).`,
+      ].filter(Boolean).join("\n\n");
+
+      updateChatById(chatId, (chat) => ({
+        ...chat,
+        messages: chat.messages.map((message) =>
+          message.id === assistantId
+            ? { ...message, content: caption, model: data.model || modelId, files: generatedFiles }
+            : message
+        ),
+        updatedAt: new Date().toISOString(),
+      }));
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      const message = error instanceof Error ? error.message : "Image generation failed.";
+      updateChatById(chatId, (chat) => ({
+        ...chat,
+        messages: chat.messages.map((item) => item.id === assistantId ? { ...item, content: `Error: ${message}` } : item),
+        updatedAt: new Date().toISOString(),
+      }));
+    } finally {
+      setStreamingMessageId(null);
+    }
+  }
+
+  async function sendMessage(
+    content: string,
+    override: AgentType,
+    files: UploadedContextFile[],
+    providerChoice: ProviderId = chatProvider,
+    mode: ChatInputMode = "chat",
+    seedMessages?: ChatMessageType[]
+  ) {
     let latestSettings = await hydrateSettingsWithServerKeys(loadSettings());
     latestSettings = await hydrateSettingsWithAgentPrompts(latestSettings, { persist: false });
     setSettings(latestSettings);
+    setChatProvider(normalizeChatModelChoice(latestSettings, providerChoice));
     if (!activeChat) return;
+
+    const effectiveProvider = normalizeChatModelChoice(latestSettings, providerChoice);
+    const effectiveSettings: AppSettings =
+      effectiveProvider === "auto"
+        ? latestSettings
+        : { ...latestSettings, activeProvider: effectiveProvider };
 
     const chatId = activeChat.id;
     const previousMessages = seedMessages ?? activeChat.messages;
     const now = new Date().toISOString();
     const userMessage: ChatMessageType = { id: uid("msg"), role: "user", content, files, createdAt: now };
 
-    lastPromptRef.current = { content, files, agent: override };
+    lastPromptRef.current = { content, files, agent: override, provider: effectiveProvider };
 
     updateChatById(chatId, (chat) => ({
       ...chat,
@@ -334,6 +465,11 @@ export default function ChatWindow() {
     abortControllerRef.current = controller;
 
     try {
+      if (mode === "image") {
+        await sendImageMessage(content, files, latestSettings, chatId, controller);
+        return;
+      }
+
       const apiMessages: ChatRequestMessage[] = [
         ...previousMessages.filter((message) => message.role === "user" || message.role === "assistant").map((message) => ({ role: message.role as "user" | "assistant", content: message.content })),
         { role: "user", content: buildCurrentUserPayload(content, files) },
@@ -343,15 +479,18 @@ export default function ChatWindow() {
       setContextTokens(tokens);
       setContextTrimmed(trimmed);
 
-      const plan = await resolvePlan(latestSettings, content, files, trimmedMessages, override);
+      const explicitProvider = effectiveProvider !== "auto";
+      const plan = explicitProvider || override !== "auto"
+        ? buildRuleBasedPlan(effectiveSettings, content, files, trimmedMessages, override)
+        : await resolvePlan(effectiveSettings, content, files, trimmedMessages, override);
 
-      if (plan.length > 1 && taskNeedsTeamOrchestration(content, files, override)) {
-        setPendingPlan({ plan, chatId, latestSettings, apiMessages: trimmedMessages });
+      if (plan.length > 1 && !explicitProvider && taskNeedsTeamOrchestration(content, files, override)) {
+        setPendingPlan({ plan, chatId, latestSettings: effectiveSettings, apiMessages: trimmedMessages });
         setLoading(false);
         return;
       }
 
-      await runPlan(plan, chatId, latestSettings, trimmedMessages, controller);
+      await runPlan(plan, chatId, effectiveSettings, trimmedMessages, controller);
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
       const message = error instanceof Error ? error.message : "Something went wrong.";
@@ -416,7 +555,7 @@ export default function ChatWindow() {
     const lastUser = activeChat.messages[lastUserIndex];
     const seed = activeChat.messages.slice(0, lastUserIndex);
     updateChatById(activeChat.id, (chat) => ({ ...chat, messages: seed, updatedAt: new Date().toISOString() }));
-    sendMessage(lastUser.content, "auto", lastUser.files || [], seed);
+    sendMessage(lastUser.content, "auto", lastUser.files || [], chatProvider, "chat", seed);
   }
 
   function clearActiveChat() {
@@ -511,7 +650,17 @@ export default function ChatWindow() {
             </div>
           </div>
           <div className="relative z-20 mx-auto w-full max-w-6xl shrink-0 border-t border-white/8 bg-[#060a12]/92 px-4 pb-4 pt-3 backdrop-blur-xl sm:px-6">
-            <ChatInput ref={inputRef} onSend={sendMessage} disabled={loading} isGenerating={loading} onStop={stopGeneration} />
+            <ChatInput
+              ref={inputRef}
+              onSend={sendMessage}
+              disabled={loading}
+              isGenerating={loading}
+              onStop={stopGeneration}
+              modelOptions={modelOptions}
+              selectedProvider={chatProvider}
+              onProviderChange={(provider) => setChatProvider(normalizeChatModelChoice(settings, provider))}
+              imageGenEnabled={settings.imageGeneration?.enabled ?? true}
+            />
           </div>
         </section>
       </div>

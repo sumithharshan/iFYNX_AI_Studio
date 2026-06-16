@@ -2,7 +2,24 @@ export type ProviderId = "auto" | "openai" | "anthropic" | "gemini" | "xai" | "n
 export type AgentType = "auto" | "planner" | "research" | "code" | "writer" | "designer";
 export type ChatRole = "user" | "assistant" | "system";
 
-export type ModelCapability = "chat" | "code" | "vision" | "long-context" | "fast" | "reasoning";
+export type ModelCapability = "chat" | "code" | "vision" | "long-context" | "fast" | "reasoning" | "image-gen";
+
+export type ImageAccountTier = "free" | "paid";
+
+/** Image generation settings (Gemini API — free Flash Image vs paid Pro/Imagen). */
+export type ImageGenerationSettings = {
+  enabled: boolean;
+  /** Declares your Google AI Studio / Gemini billing tier. Switch to "paid" after subscribing. */
+  accountTier: ImageAccountTier;
+  freeModel: string;
+  paidModel: string;
+};
+
+export type GeneratedImageResult = {
+  mimeType: string;
+  dataUrl: string;
+  text?: string;
+};
 
 export type ModelInfo = {
   id: string;
@@ -37,6 +54,7 @@ export type AppSettings = {
   streaming: boolean;
   systemPrompts: Record<Exclude<AgentType, "auto">, string>;
   instructionProfiles: InstructionProfile[];
+  imageGeneration: ImageGenerationSettings;
 };
 
 export type UploadedContextFile = {

@@ -1,8 +1,14 @@
 import { ProviderChatRequest } from "@/lib/types";
 import { getResolvedApiKey } from "@/lib/server-api-keys";
 import { parseProviderError } from "@/lib/provider-errors";
+import { callProviderViaPiAI } from "@/lib/pi-ai-adapter";
 
 export const runtime = "nodejs";
+
+// Engine selector: "pi" (default) routes through @earendil-works/pi-ai; "native"
+// keeps the legacy hand-rolled fetch path below. Set AI_ENGINE=native to revert
+// instantly without code changes.
+const USE_PI_AI = (process.env.AI_ENGINE || "pi").toLowerCase() !== "native";
 
 type Provider = ProviderChatRequest["provider"];
 type Result = { ok: true; response: Response; provider: Provider; model: string } | { ok: false; error: string; status: number };
@@ -179,11 +185,15 @@ async function callGemini(req: ProviderChatRequest, key: string) {
   return { ok: true as const, response: Response.json({ content }), provider: req.provider, model: req.model };
 }
 
-async function callProvider(req: ProviderChatRequest): Promise<Result> {
+async function callProvider(req: ProviderChatRequest, signal?: AbortSignal): Promise<Result> {
   const key = await resolveKey(req.provider, req.apiKey);
   if (!key) return { ok: false, error: `Missing ${req.provider} API key. Add it in Settings, api-keys.local.md, or .env.local.`, status: 400 };
   if (!req.model) return { ok: false, error: `Missing model for ${req.provider}.`, status: 400 };
 
+  // Preferred path: unified pi-ai engine (always with the explicitly resolved key).
+  if (USE_PI_AI) return callProviderViaPiAI({ ...req, apiKey: key }, signal);
+
+  // Legacy native path (AI_ENGINE=native).
   if (req.provider === "openai") return callOpenAICompatible(req, "https://api.openai.com/v1", key);
   if (req.provider === "xai") return callOpenAICompatible(req, "https://api.x.ai/v1", key);
   if (req.provider === "nvidia") return callOpenAICompatible(req, process.env.NVIDIA_BASE_URL || "https://integrate.api.nvidia.com/v1", key);
@@ -191,8 +201,8 @@ async function callProvider(req: ProviderChatRequest): Promise<Result> {
   return callGemini(req, key);
 }
 
-async function attemptWithFallback(body: ProviderChatRequest) {
-  const primary = await callProvider(body);
+async function attemptWithFallback(body: ProviderChatRequest, signal?: AbortSignal) {
+  const primary = await callProvider(body, signal);
   if (primary.ok || !body.fallbackEnabled) return primary;
 
   // Fall back only to providers listed by the client; resolve keys from file/env when the browser key is empty.
@@ -202,7 +212,7 @@ async function attemptWithFallback(body: ProviderChatRequest) {
   for (const item of fallbacks) {
     const apiKey = await resolveKey(item.provider, item.apiKey);
     if (!apiKey) continue;
-    const result = await callProvider({ ...body, provider: item.provider, model: item.model, apiKey, stream: body.stream });
+    const result = await callProvider({ ...body, provider: item.provider, model: item.model, apiKey, stream: body.stream }, signal);
     if (result.ok) return result;
   }
   return primary;
@@ -218,7 +228,8 @@ function withProviderHeaders(response: Response, provider: Provider, model: stri
 export async function POST(request: Request) {
   try {
     const body = await request.json() as ProviderChatRequest;
-    const result = await attemptWithFallback(body);
+    // Pass the request signal so client aborts cancel the upstream call promptly.
+    const result = await attemptWithFallback(body, request.signal);
     if (!result.ok) return errorResponse(result.error || "Provider request failed.", result.status);
     return withProviderHeaders(result.response, result.provider, result.model);
   } catch (error) {
