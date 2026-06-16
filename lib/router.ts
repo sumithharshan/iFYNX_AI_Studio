@@ -4,7 +4,7 @@ import { providerReady, readyProviders } from "./agent-routing";
 
 type Provider = Exclude<ProviderId, "auto">;
 
-const PROVIDER_ORDER: Provider[] = ["nvidia", "openai", "anthropic", "gemini", "xai"];
+const PROVIDER_ORDER: Provider[] = ["nvidia", "openai", "anthropic", "deepseek", "gemini", "xai"];
 
 function firstReady(settings: AppSettings, order: Provider[]): Provider | null {
   for (const provider of order) {
@@ -33,7 +33,7 @@ export function pickProvider(settings: AppSettings, message: string, files: Uplo
   }
 
   if (/code|bug|typescript|next|react|api|component|github|git|terminal|function/.test(text)) {
-    const pick = firstReady(settings, ["nvidia", "openai", "anthropic", "xai", "gemini"]);
+    const pick = firstReady(settings, ["nvidia", "deepseek", "openai", "anthropic", "xai", "gemini"]);
     if (pick) return pick;
   }
 

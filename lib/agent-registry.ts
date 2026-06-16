@@ -21,11 +21,11 @@ export const NVIDIA_ROLE_MODELS: Record<OrchestrationAgent, string> = {
 
 /** Provider preference per role — first configured provider wins */
 export const ROLE_PROVIDER_ORDER: Record<OrchestrationAgent, Provider[]> = {
-  planner: ["nvidia", "anthropic", "openai", "gemini", "xai"],
-  research: ["nvidia", "anthropic", "gemini", "openai", "xai"],
-  code: ["nvidia", "openai", "anthropic", "xai", "gemini"],
-  writer: ["nvidia", "anthropic", "openai", "gemini", "xai"],
-  designer: ["gemini", "nvidia", "openai", "anthropic", "xai"],
+  planner: ["nvidia", "anthropic", "openai", "deepseek", "gemini", "xai"],
+  research: ["nvidia", "anthropic", "gemini", "openai", "deepseek", "xai"],
+  code: ["nvidia", "deepseek", "openai", "anthropic", "xai", "gemini"],
+  writer: ["nvidia", "anthropic", "openai", "gemini", "deepseek", "xai"],
+  designer: ["gemini", "nvidia", "openai", "anthropic", "xai", "deepseek"],
 };
 
 /** Role-specific model when a provider is selected (falls back to user settings model) */
@@ -58,6 +58,13 @@ export const ROLE_MODEL_BY_PROVIDER: Record<Provider, Partial<Record<Orchestrati
     code: "grok-code-fast-1",
     writer: "grok-4",
     designer: "grok-4",
+  },
+  deepseek: {
+    planner: "deepseek-reasoner",
+    research: "deepseek-chat",
+    code: "deepseek-chat",
+    writer: "deepseek-chat",
+    designer: "deepseek-chat",
   },
 };
 

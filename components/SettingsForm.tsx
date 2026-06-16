@@ -15,7 +15,7 @@ import { parseFiles } from "@/lib/file-utils";
 import { BRAND } from "@/lib/brand";
 
 type Provider = Exclude<ProviderId, "auto">;
-const PROVIDERS: Provider[] = ["openai", "anthropic", "gemini", "xai", "nvidia"];
+const PROVIDERS: Provider[] = ["openai", "anthropic", "gemini", "xai", "nvidia", "deepseek"];
 
 export default function SettingsForm() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);

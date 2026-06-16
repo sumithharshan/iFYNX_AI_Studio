@@ -3,7 +3,7 @@ import { saveSettings } from "./storage";
 
 type Provider = Exclude<ProviderId, "auto">;
 
-const PROVIDERS: Provider[] = ["openai", "anthropic", "gemini", "xai", "nvidia"];
+const PROVIDERS: Provider[] = ["openai", "anthropic", "gemini", "xai", "nvidia", "deepseek"];
 
 export async function hydrateSettingsWithServerKeys(
   settings: AppSettings,

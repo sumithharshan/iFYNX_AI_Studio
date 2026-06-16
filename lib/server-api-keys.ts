@@ -1,9 +1,9 @@
 import { readFile, writeFile } from "fs/promises";
 import path from "path";
 
-export type ServerProvider = "openai" | "anthropic" | "gemini" | "xai" | "nvidia";
+export type ServerProvider = "openai" | "anthropic" | "gemini" | "xai" | "nvidia" | "deepseek";
 
-const PROVIDERS: ServerProvider[] = ["openai", "anthropic", "gemini", "xai", "nvidia"];
+const PROVIDERS: ServerProvider[] = ["openai", "anthropic", "gemini", "xai", "nvidia", "deepseek"];
 
 const ENV_MAP: Record<ServerProvider, string> = {
   openai: "OPENAI_API_KEY",
@@ -11,6 +11,7 @@ const ENV_MAP: Record<ServerProvider, string> = {
   gemini: "GEMINI_API_KEY",
   xai: "XAI_API_KEY",
   nvidia: "NVIDIA_API_KEY",
+  deepseek: "DEEPSEEK_API_KEY",
 };
 
 const ENV_TO_PROVIDER: Record<string, ServerProvider> = {
@@ -19,6 +20,7 @@ const ENV_TO_PROVIDER: Record<string, ServerProvider> = {
   GEMINI_API_KEY: "gemini",
   XAI_API_KEY: "xai",
   NVIDIA_API_KEY: "nvidia",
+  DEEPSEEK_API_KEY: "deepseek",
 };
 
 const KEYS_FILE = "api-keys.local.md";
@@ -90,6 +92,7 @@ ANTHROPIC_API_KEY=${keys.anthropic || ""}
 GEMINI_API_KEY=${keys.gemini || ""}
 XAI_API_KEY=${keys.xai || ""}
 NVIDIA_API_KEY=${keys.nvidia || ""}
+DEEPSEEK_API_KEY=${keys.deepseek || ""}
 `;
 }
 

@@ -1,4 +1,4 @@
-export type ProviderId = "auto" | "openai" | "anthropic" | "gemini" | "xai" | "nvidia";
+export type ProviderId = "auto" | "openai" | "anthropic" | "gemini" | "xai" | "nvidia" | "deepseek";
 export type AgentType = "auto" | "planner" | "research" | "code" | "writer" | "designer";
 export type ChatRole = "user" | "assistant" | "system";
 

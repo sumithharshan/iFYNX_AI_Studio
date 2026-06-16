@@ -19,6 +19,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     gemini: { enabled: true, apiKey: "", model: "gemini-2.5-flash", customModel: "" },
     xai: { enabled: true, apiKey: "", model: "grok-4", customModel: "" },
     nvidia: { enabled: true, apiKey: "", model: "nvidia/llama-3.1-nemotron-70b-instruct", customModel: "" },
+    deepseek: { enabled: true, apiKey: "", model: "deepseek-chat", customModel: "" },
   },
   systemPrompts: DEFAULT_SYSTEM_PROMPTS,
   instructionProfiles: [
@@ -43,6 +44,7 @@ function mergeSettings(parsed: Partial<AppSettings>): AppSettings {
       gemini: { ...DEFAULT_SETTINGS.providers.gemini, ...(parsed.providers?.gemini || {}) },
       xai: { ...DEFAULT_SETTINGS.providers.xai, ...(parsed.providers?.xai || {}) },
       nvidia: { ...DEFAULT_SETTINGS.providers.nvidia, ...(parsed.providers?.nvidia || {}) },
+      deepseek: { ...DEFAULT_SETTINGS.providers.deepseek, ...(parsed.providers?.deepseek || {}) },
     },
     systemPrompts: { ...DEFAULT_SYSTEM_PROMPTS, ...(parsed.systemPrompts || {}) },
     instructionProfiles: parsed.instructionProfiles?.length ? parsed.instructionProfiles : DEFAULT_SETTINGS.instructionProfiles,

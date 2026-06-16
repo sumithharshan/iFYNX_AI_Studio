@@ -34,6 +34,7 @@ const PROVIDER_API: Record<Provider, Api> = {
   openai: "openai-completions",
   xai: "openai-completions",
   nvidia: "openai-completions",
+  deepseek: "openai-completions",
   anthropic: "anthropic-messages",
   gemini: "google-generative-ai",
 };
@@ -43,6 +44,7 @@ const PROVIDER_LABEL: Record<Provider, string> = {
   openai: "openai",
   xai: "xai",
   nvidia: "nvidia",
+  deepseek: "deepseek",
   anthropic: "anthropic",
   gemini: "google",
 };
@@ -56,6 +58,8 @@ function baseUrlFor(provider: Provider): string {
       return "https://api.x.ai/v1";
     case "nvidia":
       return process.env.NVIDIA_BASE_URL || "https://integrate.api.nvidia.com/v1";
+    case "deepseek":
+      return "https://api.deepseek.com/v1";
     case "anthropic":
       return "https://api.anthropic.com";
     case "gemini":

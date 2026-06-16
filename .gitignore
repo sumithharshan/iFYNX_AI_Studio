@@ -6,7 +6,11 @@ dist/
 .env
 .env.local
 .env.*.local
+.dev.vars
 api-keys.local.md
+tsconfig.tsbuildinfo
+.wrangler/
+.open-next/
 *.zip
 fynlaps-ai-studio.zip
 npm-debug.log*

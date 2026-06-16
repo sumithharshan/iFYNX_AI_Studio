@@ -6,6 +6,7 @@ export const PROVIDER_LABELS: Record<Exclude<ProviderId, "auto">, string> = {
   gemini: "Gemini",
   xai: "Grok / xAI",
   nvidia: "NVIDIA",
+  deepseek: "DeepSeek",
 };
 
 export const PROVIDER_COLORS: Record<ProviderId, string> = {
@@ -15,6 +16,7 @@ export const PROVIDER_COLORS: Record<ProviderId, string> = {
   gemini: "border-sky-400/20 bg-sky-400/10 text-sky-200",
   xai: "border-zinc-400/20 bg-zinc-400/10 text-zinc-200",
   nvidia: "border-lime-400/20 bg-lime-400/10 text-lime-200",
+  deepseek: "border-indigo-400/20 bg-indigo-400/10 text-indigo-200",
 };
 
 export const MODELS: ModelInfo[] = [
@@ -40,6 +42,9 @@ export const MODELS: ModelInfo[] = [
   { id: "qwen/qwen2.5-coder-32b-instruct", label: "Qwen Coder 32B", provider: "nvidia", description: "NVIDIA-hosted coding model.", capabilities: ["chat", "code"] },
   { id: "qwen/qwen3.5-397b-a17b", label: "Qwen 3.5 397B VL", provider: "nvidia", description: "NVIDIA multimodal model, if available on your account.", capabilities: ["chat", "vision", "reasoning"] },
   { id: "moonshotai/kimi-k2.6", label: "Kimi K2.6", provider: "nvidia", description: "Kimi multimodal model, if available on your NVIDIA endpoint.", capabilities: ["chat", "vision", "long-context", "reasoning"] },
+
+  { id: "deepseek-chat", label: "DeepSeek V3", provider: "deepseek", description: "DeepSeek's flagship general chat and coding model.", capabilities: ["chat", "code", "long-context"], recommended: true },
+  { id: "deepseek-reasoner", label: "DeepSeek R1", provider: "deepseek", description: "DeepSeek reasoning model with chain-of-thought.", capabilities: ["chat", "code", "reasoning"] },
 ];
 
 export function modelsForProvider(provider: Exclude<ProviderId, "auto">) {

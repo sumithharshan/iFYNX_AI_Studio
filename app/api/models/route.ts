@@ -23,6 +23,7 @@ async function listProviderModels(provider: Provider, key: string): Promise<stri
   if (provider === "nvidia") {
     return listOpenAICompatibleModels(process.env.NVIDIA_BASE_URL || "https://integrate.api.nvidia.com/v1", key);
   }
+  if (provider === "deepseek") return listOpenAICompatibleModels("https://api.deepseek.com/v1", key);
   return MODELS.filter((model) => model.provider === provider).map((model) => model.id);
 }
 
@@ -46,7 +47,7 @@ export async function POST(request: Request) {
       models,
       registryAvailable: available,
       extraModels: extra,
-      verified: provider === "openai" || provider === "xai" || provider === "nvidia",
+      verified: provider === "openai" || provider === "xai" || provider === "nvidia" || provider === "deepseek",
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to list models.";

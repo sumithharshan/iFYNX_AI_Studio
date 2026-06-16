@@ -197,6 +197,7 @@ async function callProvider(req: ProviderChatRequest, signal?: AbortSignal): Pro
   if (req.provider === "openai") return callOpenAICompatible(req, "https://api.openai.com/v1", key);
   if (req.provider === "xai") return callOpenAICompatible(req, "https://api.x.ai/v1", key);
   if (req.provider === "nvidia") return callOpenAICompatible(req, process.env.NVIDIA_BASE_URL || "https://integrate.api.nvidia.com/v1", key);
+  if (req.provider === "deepseek") return callOpenAICompatible(req, "https://api.deepseek.com/v1", key);
   if (req.provider === "anthropic") return callAnthropic(req, key);
   return callGemini(req, key);
 }

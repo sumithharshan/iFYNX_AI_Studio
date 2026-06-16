@@ -5,7 +5,7 @@ import { providerReady } from "./agent-routing";
 
 type Provider = Exclude<ProviderId, "auto">;
 
-const PROVIDERS: Provider[] = ["openai", "anthropic", "gemini", "xai", "nvidia"];
+const PROVIDERS: Provider[] = ["openai", "anthropic", "gemini", "xai", "nvidia", "deepseek"];
 
 /** One selectable entry in the chat model dropdown. */
 export type ChatModelOption = {
