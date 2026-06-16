@@ -1,8 +1,9 @@
 "use client";
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { AgentType, UploadedContextFile } from "@/lib/types";
+import { AgentType, ProviderId, UploadedContextFile } from "@/lib/types";
 import { parseClipboardItems, parseFiles } from "@/lib/file-utils";
+import type { ChatModelOption } from "@/lib/chat-models";
 import FileUploader, { FileAttachmentList } from "./FileUploader";
 
 const AGENTS: { id: AgentType; label: string; hint: string }[] = [
@@ -32,17 +33,24 @@ export type ChatInputHandle = {
   focus: () => void;
 };
 
+export type ChatInputMode = "chat" | "image";
+
 const ChatInput = forwardRef<
   ChatInputHandle,
   {
-    onSend: (content: string, agent: AgentType, files: UploadedContextFile[]) => void;
+    onSend: (content: string, agent: AgentType, files: UploadedContextFile[], provider: ProviderId, mode: ChatInputMode) => void;
     disabled?: boolean;
     isGenerating?: boolean;
     onStop?: () => void;
+    modelOptions: ChatModelOption[];
+    selectedProvider: ProviderId;
+    onProviderChange: (provider: ProviderId) => void;
+    imageGenEnabled?: boolean;
   }
->(({ onSend, disabled, isGenerating, onStop }, ref) => {
+>(({ onSend, disabled, isGenerating, onStop, modelOptions, selectedProvider, onProviderChange, imageGenEnabled }, ref) => {
   const [content, setContent] = useState("");
   const [agent, setAgent] = useState<AgentType>("auto");
+  const [mode, setMode] = useState<ChatInputMode>("chat");
   const [files, setFiles] = useState<UploadedContextFile[]>([]);
   const [status, setStatus] = useState("");
   const [promptsOpen, setPromptsOpen] = useState(false);
@@ -51,6 +59,7 @@ const ChatInput = forwardRef<
   const promptsRef = useRef<HTMLDivElement | null>(null);
 
   const activeAgent = AGENTS.find((item) => item.id === agent) ?? AGENTS[0];
+  const activeModel = modelOptions.find((item) => item.id === selectedProvider) ?? modelOptions[0];
   const canSend = Boolean(content.trim() || files.length);
   const fileWarning = files.find((file) => file.warning)?.warning;
 
@@ -84,7 +93,13 @@ const ChatInput = forwardRef<
 
   function submit() {
     if (!canSend) return;
-    onSend(content.trim() || "Please analyze the attached files.", agent, files);
+    onSend(
+      content.trim() || (mode === "image" ? "Generate an image" : "Please analyze the attached files."),
+      agent,
+      files,
+      selectedProvider,
+      mode
+    );
     setContent("");
     setFiles([]);
     setStatus("");
@@ -175,13 +190,42 @@ const ChatInput = forwardRef<
           onKeyDown={onKeyDown}
           onPaste={onPaste}
           rows={2}
-          placeholder="Ask anything… paste images with Ctrl+V, or drop files here"
+          placeholder={mode === "image" ? "Describe the image to generate… attach a reference image to edit/variate" : "Ask anything… paste images with Ctrl+V, or drop files here"}
           className="max-h-[220px] min-h-[72px] w-full resize-none bg-transparent text-sm leading-7 text-slate-100 outline-none placeholder:text-slate-500"
         />
       </div>
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-white/8 px-3 py-3 sm:px-4">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          {imageGenEnabled ? (
+            <div
+              className="inline-flex rounded-xl border border-white/10 bg-black/20 p-0.5"
+              role="tablist"
+              aria-label="Chat mode"
+            >
+              {([
+                { id: "chat" as const, label: "Chat" },
+                { id: "image" as const, label: "Image" },
+              ]).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === item.id}
+                  onClick={() => setMode(item.id)}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition sm:px-3 ${
+                    mode === item.id
+                      ? "bg-violet-500/20 text-violet-100 shadow-[inset_0_0_0_1px_rgba(167,139,250,0.25)]"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {mode === "chat" ? (
           <div
             className="inline-flex rounded-xl border border-white/10 bg-black/20 p-0.5"
             role="tablist"
@@ -205,7 +249,36 @@ const ChatInput = forwardRef<
               </button>
             ))}
           </div>
+          ) : null}
 
+          {mode === "chat" ? (
+          <div className="relative min-w-[9rem] flex-1 sm:min-w-[11rem] sm:flex-none">
+            <label className="sr-only" htmlFor="chat-model-select">
+              Model
+            </label>
+            <select
+              id="chat-model-select"
+              value={selectedProvider}
+              onChange={(event) => onProviderChange(event.target.value as ProviderId)}
+              disabled={disabled || isGenerating}
+              title={activeModel?.detail}
+              className="w-full rounded-xl border border-white/10 bg-black/20 px-2.5 py-2 text-xs font-medium text-slate-200 outline-none transition hover:border-white/20 focus:border-blue-400/40 disabled:cursor-not-allowed disabled:opacity-50 sm:max-w-[14rem]"
+            >
+              {modelOptions.map((option) => (
+                <option key={option.id} value={option.id} disabled={option.disabled}>
+                  {option.label}
+                  {option.disabled ? " (no key)" : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+          ) : (
+            <span className="rounded-xl border border-violet-400/20 bg-violet-500/10 px-2.5 py-2 text-[11px] font-medium text-violet-200">
+              Gemini image · tier from Settings
+            </span>
+          )}
+
+          {mode === "chat" ? (
           <div className="relative" ref={promptsRef}>
             <button
               type="button"
@@ -253,13 +326,14 @@ const ChatInput = forwardRef<
               </div>
             ) : null}
           </div>
+          ) : null}
 
           <FileUploader files={files} setFiles={setFiles} compact />
         </div>
 
         <div className="flex items-center gap-2">
           <span className="hidden text-[11px] text-slate-500 sm:inline" title="Enter to send, Shift+Enter for new line">
-            {activeAgent.hint}
+            {mode === "image" ? "Gemini image generation" : activeAgent.hint}
           </span>
 
           {canSend && !isGenerating ? (
@@ -289,7 +363,7 @@ const ChatInput = forwardRef<
               onClick={submit}
               className="btn-primary inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Send
+              {mode === "image" ? "Generate" : "Send"}
               <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4" aria-hidden>
                 <path
                   d="M5 12h12m0 0l-4-4m4 4l-4 4"

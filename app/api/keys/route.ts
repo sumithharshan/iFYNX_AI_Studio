@@ -41,6 +41,13 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  // Security: writing api-keys.local.md is a local-dev convenience only. In a
+  // deployed (production) environment this endpoint would let anyone overwrite
+  // the server key file, so it is hard-disabled there. Use platform env vars instead.
+  if (process.env.NODE_ENV === "production") {
+    return new Response("Writing API keys is disabled in production. Use environment variables.", { status: 403 });
+  }
+
   try {
     const body = (await request.json()) as { keys?: Partial<Record<Provider, string>> };
     const keys = body.keys || {};

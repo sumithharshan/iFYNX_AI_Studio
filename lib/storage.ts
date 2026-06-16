@@ -1,5 +1,6 @@
 import { AppSettings, ChatSession } from "./types";
 import { DEFAULT_SYSTEM_PROMPTS } from "./agents";
+import { DEFAULT_IMAGE_GENERATION } from "./image-generation";
 
 export const SETTINGS_KEY = "unified-ai-studio-settings-v1";
 export const CHATS_KEY = "unified-ai-studio-chats-v1";
@@ -23,6 +24,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   instructionProfiles: [
     { id: "default", name: "Default", active: true, content: "Be helpful, accurate, and concise. When giving code, mention the exact files to edit and avoid unnecessary explanation." },
   ],
+  imageGeneration: { ...DEFAULT_IMAGE_GENERATION },
 };
 
 export function uid(prefix = "id") {
@@ -44,6 +46,7 @@ function mergeSettings(parsed: Partial<AppSettings>): AppSettings {
     },
     systemPrompts: { ...DEFAULT_SYSTEM_PROMPTS, ...(parsed.systemPrompts || {}) },
     instructionProfiles: parsed.instructionProfiles?.length ? parsed.instructionProfiles : DEFAULT_SETTINGS.instructionProfiles,
+    imageGeneration: { ...DEFAULT_IMAGE_GENERATION, ...(parsed.imageGeneration || {}) },
   };
 }
 

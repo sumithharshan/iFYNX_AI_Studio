@@ -39,10 +39,16 @@ export default function ChatMessage({ message, isStreaming, onEdit, onRegenerate
         </div>
 
         {message.files?.length ? (
-          <div className="mb-3 flex flex-wrap gap-2">
+          <div className={`mb-3 flex flex-wrap gap-2 ${isUser ? "" : ""}`}>
             {message.files.map((file) => (
               <div key={file.id} className="overflow-hidden rounded-2xl border border-white/10 bg-black/20 p-2 text-xs text-slate-300">
-                {file.dataUrl ? <img src={file.dataUrl} alt={file.name} className="mb-2 h-32 w-44 rounded-xl object-cover" /> : null}
+                {file.dataUrl ? (
+                  <img
+                    src={file.dataUrl}
+                    alt={file.name}
+                    className={`mb-2 rounded-xl object-cover ${isUser ? "h-32 w-44" : "max-h-80 max-w-full"}`}
+                  />
+                ) : null}
                 <div className="max-w-[220px] truncate">{file.name}</div>
               </div>
             ))}

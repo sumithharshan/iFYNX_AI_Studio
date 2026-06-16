@@ -8,7 +8,9 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings, selectedModel, uid } from
 import { hydrateSettingsWithServerKeys } from "@/lib/settings-keys";
 import { hydrateSettingsWithAgentPrompts } from "@/lib/settings-prompts";
 import { MODELS, PROVIDER_LABELS, modelsForProvider } from "@/lib/model-registry";
+import { GEMINI_IMAGE_MODELS, imageModelsForTier } from "@/lib/image-generation";
 import { isModelAvailable, loadModelAvailability, saveModelAvailability } from "@/lib/model-availability";
+import { providerReady } from "@/lib/agent-routing";
 import { parseFiles } from "@/lib/file-utils";
 import { BRAND } from "@/lib/brand";
 
@@ -277,12 +279,92 @@ export default function SettingsForm() {
                 <label className="block text-sm text-slate-300">Active provider</label>
                 <select value={settings.activeProvider} onChange={(event) => update("activeProvider", event.target.value as ProviderId)} className="w-full rounded-2xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-slate-100 outline-none">
                   <option value="auto">Auto Router</option>
-                  {PROVIDERS.map((provider) => <option key={provider} value={provider}>{PROVIDER_LABELS[provider]}</option>)}
+                  {PROVIDERS.filter((provider) => settings.providers[provider].enabled).map((provider) => (
+                    <option key={provider} value={provider} disabled={!providerReady(settings, provider)}>
+                      {PROVIDER_LABELS[provider]}{providerReady(settings, provider) ? "" : " (no key)"}
+                    </option>
+                  ))}
                 </select>
+                <p className="text-xs text-slate-500">Enabled providers also appear in the chat model picker.</p>
                 <label className="flex items-center justify-between rounded-2xl border border-white/10 bg-slate-950/70 p-4 text-sm text-slate-200">Fallback models <input type="checkbox" checked={settings.fallbackEnabled} onChange={(event) => update("fallbackEnabled", event.target.checked)} /></label>
                 <label className="flex items-center justify-between rounded-2xl border border-white/10 bg-slate-950/70 p-4 text-sm text-slate-200">Streaming <input type="checkbox" checked={settings.streaming} onChange={(event) => update("streaming", event.target.checked)} /></label>
                 <div className="rounded-2xl border border-white/10 bg-slate-950/70 p-4"><div className="mb-2 flex justify-between text-sm"><span>Temperature</span><span>{settings.temperature}</span></div><input type="range" min="0" max="1" step="0.1" value={settings.temperature} onChange={(event) => update("temperature", Number(event.target.value))} className="w-full" /></div>
                 <div className="rounded-2xl border border-white/10 bg-slate-950/70 p-4"><div className="mb-2 flex justify-between text-sm"><span>Max tokens</span><span>{settings.maxTokens}</span></div><input type="range" min="256" max="8192" step="128" value={settings.maxTokens} onChange={(event) => update("maxTokens", Number(event.target.value))} className="w-full" /></div>
+              </div>
+            </section>
+
+            <section className="panel-surface rounded-3xl p-5">
+              <h2 className="text-lg font-semibold text-white">Image generation</h2>
+              <p className="mt-2 text-xs leading-5 text-slate-400">
+                Uses your Gemini API key. Free accounts use Flash Image models; switch to Paid after enabling billing for Pro / Imagen.
+              </p>
+              <div className="mt-4 space-y-3">
+                <label className="flex items-center justify-between rounded-2xl border border-white/10 bg-slate-950/70 p-4 text-sm text-slate-200">
+                  Enable image generation in chat
+                  <input
+                    type="checkbox"
+                    checked={settings.imageGeneration.enabled}
+                    onChange={(event) =>
+                      setSettings((prev) => ({
+                        ...prev,
+                        imageGeneration: { ...prev.imageGeneration, enabled: event.target.checked },
+                      }))
+                    }
+                  />
+                </label>
+                <div>
+                  <label className="mb-2 block text-sm text-slate-300">Account tier</label>
+                  <select
+                    value={settings.imageGeneration.accountTier}
+                    onChange={(event) =>
+                      setSettings((prev) => ({
+                        ...prev,
+                        imageGeneration: {
+                          ...prev.imageGeneration,
+                          accountTier: event.target.value as "free" | "paid",
+                        },
+                      }))
+                    }
+                    className="w-full rounded-2xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-slate-100 outline-none"
+                  >
+                    <option value="free">Free (Google AI Studio)</option>
+                    <option value="paid">Paid (billing enabled)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-2 block text-sm text-slate-300">Free-tier image model</label>
+                  <select
+                    value={settings.imageGeneration.freeModel}
+                    onChange={(event) =>
+                      setSettings((prev) => ({
+                        ...prev,
+                        imageGeneration: { ...prev.imageGeneration, freeModel: event.target.value },
+                      }))
+                    }
+                    className="w-full rounded-2xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-slate-100 outline-none"
+                  >
+                    {imageModelsForTier("free").map((model) => (
+                      <option key={model.id} value={model.id}>{model.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-2 block text-sm text-slate-300">Paid-tier image model</label>
+                  <select
+                    value={settings.imageGeneration.paidModel}
+                    onChange={(event) =>
+                      setSettings((prev) => ({
+                        ...prev,
+                        imageGeneration: { ...prev.imageGeneration, paidModel: event.target.value },
+                      }))
+                    }
+                    className="w-full rounded-2xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-slate-100 outline-none"
+                  >
+                    {imageModelsForTier("paid").map((model) => (
+                      <option key={model.id} value={model.id}>{model.label}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </section>
 
