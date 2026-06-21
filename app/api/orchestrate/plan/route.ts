@@ -2,7 +2,7 @@ import { ProviderChatRequest } from "@/lib/types";
 import { parsePlannerResponse, plannerRequestPayload } from "@/lib/orchestrator";
 import type { AppSettings, UploadedContextFile, ChatRequestMessage } from "@/lib/types";
 
-export const runtime = "edge";
+export const runtime = "nodejs";
 
 type PlanBody = {
   settings: AppSettings;
