@@ -1,8 +1,11 @@
-export type ProviderId = "auto" | "openai" | "anthropic" | "gemini" | "xai" | "nvidia" | "deepseek";
+export type ProviderId = "auto" | "openai" | "anthropic" | "gemini" | "xai" | "nvidia" | "deepseek" | "kimi";
 export type AgentType = "auto" | "planner" | "research" | "code" | "writer" | "designer";
 export type ChatRole = "user" | "assistant" | "system";
 
 export type ModelCapability = "chat" | "code" | "vision" | "long-context" | "fast" | "reasoning" | "image-gen";
+
+/** Thinking/reasoning effort passed to reasoning-capable models (mirrors pi-ai's ThinkingLevel). */
+export type ReasoningEffort = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
 
 export type ImageAccountTier = "free" | "paid";
 
@@ -33,6 +36,7 @@ export type ModelInfo = {
 export type ProviderSettings = {
   enabled: boolean;
   apiKey: string;
+  serverConfigured?: boolean;
   model: string;
   customModel: string;
 };
@@ -52,6 +56,8 @@ export type AppSettings = {
   temperature: number;
   maxTokens: number;
   streaming: boolean;
+  /** Default thinking/reasoning effort for reasoning-capable models. */
+  reasoningEffort: ReasoningEffort;
   systemPrompts: Record<Exclude<AgentType, "auto">, string>;
   instructionProfiles: InstructionProfile[];
   imageGeneration: ImageGenerationSettings;
@@ -101,6 +107,8 @@ export type ProviderChatRequest = {
   temperature: number;
   maxTokens: number;
   stream: boolean;
+  /** Thinking effort for reasoning-capable models. Ignored by non-reasoning models/providers. */
+  reasoningEffort?: ReasoningEffort;
   fallbackEnabled?: boolean;
   fallbackProviders?: Array<{
     provider: Exclude<ProviderId, "auto">;

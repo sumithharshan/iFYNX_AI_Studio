@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AgentType, ChatMessage as ChatMessageType, ChatSession, ProviderId, UploadedContextFile } from "@/lib/types";
-import { activeInstruction, createEmptyChat, getActiveChatId, loadChats, loadSettings, saveChats, selectedModel, setActiveChatId, titleFromMessage, uid } from "@/lib/storage";
+import { DEFAULT_SETTINGS, activeInstruction, createEmptyChat, getActiveChatId, loadChats, loadSettings, saveChats, selectedModel, setActiveChatId, titleFromMessage, uid } from "@/lib/storage";
 import { hydrateSettingsWithServerKeys } from "@/lib/settings-keys";
 import { hydrateSettingsWithAgentPrompts } from "@/lib/settings-prompts";
 import { chatModelOptions, normalizeChatModelChoice } from "@/lib/chat-models";
@@ -11,7 +11,7 @@ import { OrchestrationAgent } from "@/lib/agent-registry";
 import { planFromSteps, buildRuleBasedPlan, taskNeedsTeamOrchestration } from "@/lib/orchestrator";
 import type { PlanStep } from "@/lib/orchestrator";
 import { fileTextContext } from "@/lib/file-utils";
-import type { AppSettings, ChatRequestMessage } from "@/lib/types";
+import type { AppSettings, ChatRequestMessage, ReasoningEffort } from "@/lib/types";
 import { DEFAULT_CONTEXT_TOKEN_BUDGET, trimMessagesForContext } from "@/lib/context-budget";
 import { BRAND } from "@/lib/brand";
 import AppShell from "./AppShell";
@@ -35,7 +35,10 @@ export default function ChatWindow() {
   const [activeId, setActiveId] = useState("");
   const [loading, setLoading] = useState(false);
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
-  const [settings, setSettings] = useState(loadSettings());
+  // Initialize with DEFAULT_SETTINGS (not loadSettings()) so the client's first
+  // render matches the server-rendered HTML exactly; real settings load below
+  // in the mount effect, after hydration, avoiding a hydration mismatch.
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const isUserScrollingRef = useRef(false);
@@ -47,7 +50,12 @@ export default function ChatWindow() {
   const [pendingPlan, setPendingPlan] = useState<PendingRun | null>(null);
   const [contextTokens, setContextTokens] = useState(0);
   const [contextTrimmed, setContextTrimmed] = useState(0);
-  const [chatProvider, setChatProvider] = useState<ProviderId>(() => normalizeChatModelChoice(loadSettings(), loadSettings().activeProvider));
+  const [chatProvider, setChatProvider] = useState<ProviderId>(() =>
+    normalizeChatModelChoice(DEFAULT_SETTINGS, DEFAULT_SETTINGS.activeProvider)
+  );
+  // Kept outside `settings` (like chatProvider) so a quick in-session change survives
+  // sendMessage's loadSettings() refresh instead of being silently overwritten.
+  const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>(DEFAULT_SETTINGS.reasoningEffort);
 
   const activeChat = chats.find((chat) => chat.id === activeId);
   const modelOptions = useMemo(() => chatModelOptions(settings), [settings]);
@@ -64,6 +72,7 @@ export default function ChatWindow() {
       const merged = await hydrateSettingsWithAgentPrompts(withKeys);
       setSettings(merged);
       setChatProvider((current) => normalizeChatModelChoice(merged, current));
+      setReasoningEffort(merged.reasoningEffort);
     })();
     const stored = loadChats();
     const active = getActiveChatId();
@@ -203,7 +212,7 @@ export default function ChatWindow() {
       return { content: err, provider, model, agent };
     }
 
-    if (!providerConfig.apiKey?.trim()) {
+    if (!providerConfig.serverConfigured && !providerConfig.apiKey?.trim()) {
       const err = `Error: Missing ${provider} API key. Add it in Settings, api-keys.local.md, or .env.local.`;
       updateChatById(chatId, (chat) => ({
         ...chat,
@@ -241,6 +250,7 @@ export default function ChatWindow() {
         temperature: step.temperature,
         maxTokens: step.maxTokens,
         stream: step.stream,
+        reasoningEffort: step.reasoningEffort,
         fallbackEnabled: step.fallbackEnabled,
         fallbackProviders: step.fallbackProviders,
       }),
@@ -305,7 +315,11 @@ export default function ChatWindow() {
     controller: AbortController
   ) {
     function pushEvent(e: CollabEvent) {
-      setCollabEvents((prev) => [...prev, e]);
+      setCollabEvents((prev) => {
+        const existing = prev.findIndex((item) => item.id === e.id);
+        if (existing === -1) return [...prev, e];
+        return prev.map((item, index) => index === existing ? { ...item, ...e } : item);
+      });
     }
 
     let workingMessages = apiMessages;
@@ -338,7 +352,7 @@ export default function ChatWindow() {
     }
 
     const geminiKey = latestSettings.providers.gemini.apiKey?.trim();
-    if (!geminiKey) {
+    if (!geminiKey && !latestSettings.providers.gemini.serverConfigured) {
       const err = "Missing Gemini API key. Add GEMINI_API_KEY in Settings for image generation.";
       updateChatById(chatId, (chat) => ({
         ...chat,
@@ -440,10 +454,11 @@ export default function ChatWindow() {
     if (!activeChat) return;
 
     const effectiveProvider = normalizeChatModelChoice(latestSettings, providerChoice);
-    const effectiveSettings: AppSettings =
-      effectiveProvider === "auto"
-        ? latestSettings
-        : { ...latestSettings, activeProvider: effectiveProvider };
+    const effectiveSettings: AppSettings = {
+      ...(effectiveProvider === "auto" ? latestSettings : { ...latestSettings, activeProvider: effectiveProvider }),
+      // Keep the in-session effort override (not reloaded from localStorage like the rest of `settings`).
+      reasoningEffort,
+    };
 
     const chatId = activeChat.id;
     const previousMessages = seedMessages ?? activeChat.messages;
@@ -607,12 +622,14 @@ export default function ChatWindow() {
             onCancel={cancelPendingPlan}
           />
           <div className="flex flex-col min-h-0 flex-1 w-full">
-            <div className="flex-shrink-0 mx-auto w-full max-w-6xl px-4 sm:px-6 py-4 border-b border-white/5">
-              <OrchestrationFlow events={collabEvents} />
-            </div>
+            {collabEvents.length ? (
+              <div className="mx-auto w-full max-w-6xl flex-shrink-0 border-b border-slate-200/70 px-4 py-4 sm:px-6">
+                <OrchestrationFlow events={collabEvents} />
+              </div>
+            ) : null}
 
-            <div ref={messagesContainerRef} onScroll={handleScroll} className="thin-scrollbar flex-1 overflow-y-auto">
-              <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-6 flex flex-col gap-5">
+            <div ref={messagesContainerRef} onScroll={handleScroll} className="thin-scrollbar-light flex-1 overflow-y-auto">
+              <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col justify-center gap-5 px-4 py-6 sm:px-6">
                 {activeChat?.messages.length ? (
                   activeChat.messages.map((message) => (
                     <ChatMessageView
@@ -624,32 +641,39 @@ export default function ChatWindow() {
                     />
                   ))
                 ) : (
-                  <div className="panel-surface my-auto rounded-[2rem] p-8 text-center shadow-glow sm:p-10">
-                    <p className="text-xs font-medium uppercase tracking-[0.32em] text-blue-300">{BRAND.productName}</p>
-                    <h1 className="mt-4 text-3xl font-bold tracking-tight text-white sm:text-4xl">
-                      One workspace for {BRAND.aiAssistantName}
+                  <div className="hero-surface mx-auto w-full max-w-4xl rounded-[28px] px-6 py-9 text-center sm:px-10 sm:py-11">
+                    <div className="relative z-10">
+                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-indigo-200/70 bg-white text-indigo-600 shadow-[0_16px_40px_-20px_rgba(79,70,229,0.7)]">
+                      <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden>
+                        <path d="M12 3v3m0 12v3m9-9h-3M6 12H3m14.5-6.5-2.1 2.1M8.6 15.4l-2.1 2.1m0-11 2.1 2.1m6.8 6.8 2.1 2.1" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                      </svg>
+                    </div>
+                    <p className="mt-5 text-[10px] font-semibold uppercase tracking-[0.34em] text-indigo-600">Intelligent workspace</p>
+                    <h1 className="mx-auto mt-3 max-w-3xl text-3xl font-semibold tracking-[-0.035em] text-slate-950 sm:text-[42px] sm:leading-[1.08]">
+                      Think, create, and ship with your AI team
                     </h1>
-                    <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-slate-400">
-                      {BRAND.tagline} Route across OpenAI, Claude, Gemini, Grok, and NVIDIA with planner, coder, and designer agents.
+                    <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-slate-500">
+                      {BRAND.tagline} Route across OpenAI, Claude, Gemini, Grok, NVIDIA, DeepSeek, and Kimi with planner, coder, and designer agents.
                     </p>
-                    <div className="mx-auto mt-8 grid max-w-xl gap-3 text-left sm:grid-cols-3">
+                    <div className="mx-auto mt-7 grid max-w-2xl gap-2.5 text-left sm:grid-cols-3">
                       {[
                         ["Auto routing", "Pick the best provider per message"],
                         ["File context", "PDFs, images, and pasted screenshots"],
-                        ["Local settings", "API keys stay in your browser"],
+                        ["Private configuration", "Secure provider keys and model preferences"],
                       ].map(([title, detail]) => (
-                        <div key={title} className="rounded-2xl border border-white/8 bg-white/[0.03] px-4 py-3">
-                          <p className="text-sm font-semibold text-slate-100">{title}</p>
-                          <p className="mt-1 text-xs leading-5 text-slate-500">{detail}</p>
+                        <div key={title} className="rounded-2xl border border-slate-200/80 bg-white/75 px-4 py-3.5 shadow-[0_10px_30px_-24px_rgba(15,23,42,0.5)]">
+                          <p className="text-xs font-semibold text-slate-800">{title}</p>
+                          <p className="mt-1 text-[11px] leading-5 text-slate-500">{detail}</p>
                         </div>
                       ))}
+                    </div>
                     </div>
                   </div>
                 )}
               </div>
             </div>
           </div>
-          <div className="relative z-20 mx-auto w-full max-w-6xl shrink-0 border-t border-white/8 bg-[#060a12]/92 px-4 pb-4 pt-3 backdrop-blur-xl sm:px-6">
+          <div className="mx-auto w-full max-w-6xl shrink-0 px-4 pb-5 pt-3 sm:px-6">
             <ChatInput
               ref={inputRef}
               onSend={sendMessage}
@@ -660,6 +684,8 @@ export default function ChatWindow() {
               selectedProvider={chatProvider}
               onProviderChange={(provider) => setChatProvider(normalizeChatModelChoice(settings, provider))}
               imageGenEnabled={settings.imageGeneration?.enabled ?? true}
+              reasoningEffort={reasoningEffort}
+              onReasoningEffortChange={setReasoningEffort}
             />
           </div>
         </section>

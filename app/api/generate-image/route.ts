@@ -1,5 +1,6 @@
+import { checkStudioAccess } from "../../../lib/studio-access";
 import { getResolvedApiKey } from "@/lib/server-api-keys";
-import { generateGeminiImages, imageModelLabel, resolveImageModel } from "@/lib/image-generation";
+import { ImageRequestError, generateGeminiImages, imageModelLabel, resolveImageModel } from "@/lib/image-generation";
 import type { ImageGenerationSettings } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -15,6 +16,8 @@ type Body = {
 };
 
 export async function POST(request: Request) {
+  const denied = await checkStudioAccess(request);
+  if (denied) return denied;
   try {
     const body = (await request.json()) as Body;
     const prompt = body.prompt?.trim();
@@ -58,7 +61,7 @@ export async function POST(request: Request) {
       text: text || undefined,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Image generation failed.";
-    return new Response(message, { status: 500 });
+    if (error instanceof ImageRequestError) return new Response(error.message, { status: 502 });
+    return new Response("Image generation failed.", { status: 500 });
   }
 }

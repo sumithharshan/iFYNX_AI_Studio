@@ -12,8 +12,8 @@ export function isOrchestrationAgent(value: string): value is OrchestrationAgent
 
 /** Default NVIDIA NIM model per agent role */
 export const NVIDIA_ROLE_MODELS: Record<OrchestrationAgent, string> = {
-  planner: "nvidia/llama-3.1-nemotron-70b-instruct",
-  research: "nvidia/llama-3.1-nemotron-70b-instruct",
+  planner: "meta/llama-3.1-8b-instruct",
+  research: "meta/llama-3.1-8b-instruct",
   code: "qwen/qwen2.5-coder-32b-instruct",
   writer: "meta/llama-3.3-70b-instruct",
   designer: "qwen/qwen3.5-397b-a17b",
@@ -21,11 +21,11 @@ export const NVIDIA_ROLE_MODELS: Record<OrchestrationAgent, string> = {
 
 /** Provider preference per role — first configured provider wins */
 export const ROLE_PROVIDER_ORDER: Record<OrchestrationAgent, Provider[]> = {
-  planner: ["nvidia", "anthropic", "openai", "deepseek", "gemini", "xai"],
-  research: ["nvidia", "anthropic", "gemini", "openai", "deepseek", "xai"],
-  code: ["nvidia", "deepseek", "openai", "anthropic", "xai", "gemini"],
-  writer: ["nvidia", "anthropic", "openai", "gemini", "deepseek", "xai"],
-  designer: ["gemini", "nvidia", "openai", "anthropic", "xai", "deepseek"],
+  planner: ["nvidia", "kimi", "anthropic", "openai", "deepseek", "gemini", "xai"],
+  research: ["kimi", "nvidia", "anthropic", "gemini", "openai", "deepseek", "xai"],
+  code: ["nvidia", "kimi", "deepseek", "openai", "anthropic", "xai", "gemini"],
+  writer: ["nvidia", "anthropic", "kimi", "openai", "gemini", "deepseek", "xai"],
+  designer: ["gemini", "kimi", "nvidia", "openai", "anthropic", "xai", "deepseek"],
 };
 
 /** Role-specific model when a provider is selected (falls back to user settings model) */
@@ -65,6 +65,13 @@ export const ROLE_MODEL_BY_PROVIDER: Record<Provider, Partial<Record<Orchestrati
     code: "deepseek-chat",
     writer: "deepseek-chat",
     designer: "deepseek-chat",
+  },
+  kimi: {
+    planner: "kimi-k3",
+    research: "kimi-k3",
+    code: "kimi-k2.7-code",
+    writer: "kimi-k3",
+    designer: "kimi-k3",
   },
 };
 

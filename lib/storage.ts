@@ -13,13 +13,15 @@ export const DEFAULT_SETTINGS: AppSettings = {
   temperature: 0.6,
   maxTokens: 1600,
   streaming: true,
+  reasoningEffort: "medium",
   providers: {
     openai: { enabled: true, apiKey: "", model: "gpt-4.1", customModel: "" },
     anthropic: { enabled: true, apiKey: "", model: "claude-sonnet-4-5", customModel: "" },
     gemini: { enabled: true, apiKey: "", model: "gemini-2.5-flash", customModel: "" },
     xai: { enabled: true, apiKey: "", model: "grok-4", customModel: "" },
-    nvidia: { enabled: true, apiKey: "", model: "nvidia/llama-3.1-nemotron-70b-instruct", customModel: "" },
+    nvidia: { enabled: true, apiKey: "", model: "meta/llama-3.1-8b-instruct", customModel: "" },
     deepseek: { enabled: true, apiKey: "", model: "deepseek-chat", customModel: "" },
+    kimi: { enabled: true, apiKey: "", model: "kimi-k3", customModel: "" },
   },
   systemPrompts: DEFAULT_SYSTEM_PROMPTS,
   instructionProfiles: [
@@ -32,7 +34,17 @@ export function uid(prefix = "id") {
   return `${prefix}_${Math.random().toString(36).slice(2)}_${Date.now().toString(36)}`;
 }
 
-function mergeSettings(parsed: Partial<AppSettings>): AppSettings {
+export function mergeSettings(parsed: Partial<AppSettings>): AppSettings {
+  const nvidia = { ...DEFAULT_SETTINGS.providers.nvidia, ...(parsed.providers?.nvidia || {}) };
+
+  // NVIDIA still advertises the legacy Nemotron model in its model catalog,
+  // but the completion endpoint rejects it for current accounts. Migrate the
+  // old application default so existing localStorage settings recover without
+  // requiring users to clear their browser data manually.
+  if (nvidia.model === "nvidia/llama-3.1-nemotron-70b-instruct") {
+    nvidia.model = DEFAULT_SETTINGS.providers.nvidia.model;
+  }
+
   return {
     ...DEFAULT_SETTINGS,
     ...parsed,
@@ -43,8 +55,9 @@ function mergeSettings(parsed: Partial<AppSettings>): AppSettings {
       anthropic: { ...DEFAULT_SETTINGS.providers.anthropic, ...(parsed.providers?.anthropic || {}) },
       gemini: { ...DEFAULT_SETTINGS.providers.gemini, ...(parsed.providers?.gemini || {}) },
       xai: { ...DEFAULT_SETTINGS.providers.xai, ...(parsed.providers?.xai || {}) },
-      nvidia: { ...DEFAULT_SETTINGS.providers.nvidia, ...(parsed.providers?.nvidia || {}) },
+      nvidia,
       deepseek: { ...DEFAULT_SETTINGS.providers.deepseek, ...(parsed.providers?.deepseek || {}) },
+      kimi: { ...DEFAULT_SETTINGS.providers.kimi, ...(parsed.providers?.kimi || {}) },
     },
     systemPrompts: { ...DEFAULT_SYSTEM_PROMPTS, ...(parsed.systemPrompts || {}) },
     instructionProfiles: parsed.instructionProfiles?.length ? parsed.instructionProfiles : DEFAULT_SETTINGS.instructionProfiles,
@@ -57,14 +70,25 @@ export function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    return mergeSettings(JSON.parse(raw));
+    const settings = mergeSettings(JSON.parse(raw));
+    // Remove credentials cached by earlier releases on the first visit to this origin.
+    if (Object.values(settings.providers).some((item) => item.apiKey || item.serverConfigured)) {
+      for (const provider of Object.values(settings.providers)) {
+        provider.apiKey = "";
+        delete provider.serverConfigured;
+      }
+      saveSettings(settings);
+    }
+    return settings;
   } catch {
     return DEFAULT_SETTINGS;
   }
 }
 
 export function saveSettings(settings: AppSettings) {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings, (name, value) =>
+    name === "apiKey" || name === "serverConfigured" ? undefined : value
+  ));
 }
 
 export function loadChats(): ChatSession[] {

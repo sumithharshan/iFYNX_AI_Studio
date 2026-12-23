@@ -9,6 +9,7 @@ GEMINI_API_KEY=
 XAI_API_KEY=
 NVIDIA_API_KEY=
 DEEPSEEK_API_KEY=
+MOONSHOT_API_KEY=
 ```
 
 The app reads `api-keys.local.md` on the server when you run `npm run dev`.

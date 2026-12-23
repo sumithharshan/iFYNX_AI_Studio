@@ -50,6 +50,7 @@ function buildStep(
     temperature: settings.temperature,
     maxTokens: settings.maxTokens,
     stream: settings.streaming,
+    reasoningEffort: settings.reasoningEffort,
     fallbackEnabled: settings.fallbackEnabled && fallbacks.length > 0,
     fallbackProviders: fallbacks,
     goal,

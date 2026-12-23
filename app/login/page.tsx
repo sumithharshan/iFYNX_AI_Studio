@@ -24,9 +24,10 @@ export default async function LoginPage({
     <AppShell>
       <main className="relative z-10 mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-12">
         <div className="mb-8 text-center">
-          <p className="text-xs font-medium uppercase tracking-[0.32em] text-blue-300">{BRAND.productName}</p>
-          <h1 className="mt-3 text-3xl font-bold tracking-tight text-white">Welcome back</h1>
-          <p className="mt-2 text-sm text-slate-400">Sign in or create an account to continue.</p>
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 text-sm font-bold text-white shadow-[0_18px_38px_-18px_rgba(79,70,229,0.8)]">FG</div>
+          <p className="mt-5 text-[10px] font-semibold uppercase tracking-[0.32em] text-indigo-600">{BRAND.productName}</p>
+          <h1 className="mt-3 text-3xl font-semibold tracking-[-0.035em] text-slate-950">Welcome back</h1>
+          <p className="mt-2 text-sm text-slate-500">Sign in to continue to your intelligent workspace.</p>
         </div>
         <AuthForm next={next} />
       </main>

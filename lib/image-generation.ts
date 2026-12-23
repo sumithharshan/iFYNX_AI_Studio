@@ -96,10 +96,10 @@ async function generateGeminiContentImage(
   }
   parts.push({ text: prompt });
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent`;
   const upstream = await fetch(endpoint, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
     body: JSON.stringify({
       contents: [{ role: "user", parts }],
       generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
@@ -108,7 +108,7 @@ async function generateGeminiContentImage(
 
   const raw = await upstream.text();
   if (!upstream.ok) {
-    throw new Error(parseGeminiImageError(raw, upstream.status));
+    throw new ImageRequestError(parseGeminiImageError(raw, upstream.status));
   }
 
   return parseGeminiGenerateContent(raw);
@@ -116,10 +116,10 @@ async function generateGeminiContentImage(
 
 /** Imagen models use the :predict endpoint with a different payload shape. */
 async function generateImagen(apiKey: string, modelId: string, prompt: string): Promise<GeminiImagePart[]> {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:predict?key=${encodeURIComponent(apiKey)}`;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:predict`;
   const upstream = await fetch(endpoint, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
     body: JSON.stringify({
       instances: [{ prompt }],
       parameters: { sampleCount: 1 },
@@ -128,7 +128,7 @@ async function generateImagen(apiKey: string, modelId: string, prompt: string): 
 
   const raw = await upstream.text();
   if (!upstream.ok) {
-    throw new Error(parseGeminiImageError(raw, upstream.status));
+    throw new ImageRequestError(parseGeminiImageError(raw, upstream.status));
   }
 
   const json = JSON.parse(raw) as {
@@ -145,7 +145,7 @@ async function generateImagen(apiKey: string, modelId: string, prompt: string): 
       dataUrl: `data:${mimeType};base64,${prediction.bytesBase64Encoded}`,
     });
   }
-  if (!output.length) throw new Error("Imagen returned no image. Check that billing is enabled for paid models.");
+  if (!output.length) throw new ImageRequestError("Imagen returned no image. Check that billing is enabled for paid models.");
   return output;
 }
 
@@ -170,7 +170,7 @@ function parseGeminiGenerateContent(raw: string): GeminiImagePart[] {
     }
   }
   if (!output.some((part) => part.type === "image")) {
-    throw new Error("Gemini returned no image. Your API key may be on the free tier — try a free image model in Settings, or upgrade for Pro/Imagen models.");
+    throw new ImageRequestError("Gemini returned no image. Your API key may be on the free tier — try a free image model in Settings, or upgrade for Pro/Imagen models.");
   }
   return output;
 }
@@ -180,6 +180,8 @@ function parseDataUrl(dataUrl: string): { mimeType: string; base64: string } | n
   if (!match) return null;
   return { mimeType: match[1] || "image/png", base64: match[2] };
 }
+
+export class ImageRequestError extends Error {}
 
 /** Sanitize provider errors — never leak API keys. */
 export function parseGeminiImageError(raw: string, status: number): string {
@@ -196,9 +198,8 @@ export function parseGeminiImageError(raw: string, status: number): string {
     if (/api key|permission|403|401/i.test(message) || status === 401 || status === 403) {
       return "Invalid Gemini API key. Add GEMINI_API_KEY in Settings or Vercel environment variables.";
     }
-    if (message) return `Gemini image: ${message}`;
   } catch {
     // not JSON
   }
-  return text.length > 280 ? `${text.slice(0, 280)}…` : text || `Gemini image request failed (${status}).`;
+  return `Gemini image request failed (${status}).`;
 }

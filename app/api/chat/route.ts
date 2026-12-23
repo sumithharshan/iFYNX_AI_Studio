@@ -1,5 +1,6 @@
+import { checkStudioAccess } from "../../../lib/studio-access";
 import { ProviderChatRequest } from "@/lib/types";
-import { getResolvedApiKey } from "@/lib/server-api-keys";
+import { isProvider, getResolvedApiKey } from "@/lib/server-api-keys";
 import { parseProviderError } from "@/lib/provider-errors";
 import { callProviderViaPiAI } from "@/lib/pi-ai-adapter";
 
@@ -69,7 +70,7 @@ function parseGeminiSSE(raw: string) {
     if (!data) continue;
     try {
       const json = JSON.parse(data);
-      output += json.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("") || "";
+      output += json.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") || "";
     } catch {}
   }
   return output;
@@ -106,16 +107,33 @@ function textStreamFromSSE(upstream: Response, parser: (raw: string) => string) 
 }
 
 async function callOpenAICompatible(req: ProviderChatRequest, baseUrl: string, key: string, parser = parseOpenAISSE) {
+  const body: Record<string, unknown> = {
+    model: req.model,
+    messages: [{ role: "system", content: req.systemPrompt }, ...req.messages],
+    max_tokens: req.maxTokens,
+    stream: req.stream,
+  };
+
+  if (req.provider === "kimi") {
+    // Moonshot fixes temperature for current Kimi models, so omit it. K3 uses
+    // reasoning_effort; K2.6 uses the separate thinking switch.
+    if (req.model === "kimi-k3") {
+      body.reasoning_effort = req.reasoningEffort === "xhigh"
+        ? "max"
+        : req.reasoningEffort === "medium" || req.reasoningEffort === "high"
+          ? "high"
+          : "low";
+    } else if (req.model === "kimi-k2.6") {
+      body.thinking = { type: req.reasoningEffort === "off" ? "disabled" : "enabled" };
+    }
+  } else {
+    body.temperature = req.temperature;
+  }
+
   const upstream = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify({
-      model: req.model,
-      messages: [{ role: "system", content: req.systemPrompt }, ...req.messages],
-      temperature: req.temperature,
-      max_tokens: req.maxTokens,
-      stream: req.stream,
-    }),
+    body: JSON.stringify(body),
   });
   if (!upstream.ok) {
     const raw = await upstream.text();
@@ -128,7 +146,7 @@ async function callOpenAICompatible(req: ProviderChatRequest, baseUrl: string, k
 
 async function callAnthropic(req: ProviderChatRequest, key: string) {
   const messages = req.messages.map((message) => {
-    const blocks: any[] = [];
+    const blocks: Array<{ type: 'text'; text: string } | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } }> = [];
     const text = textFromContent(message.content);
     if (text) blocks.push({ type: "text", text });
     for (const image of imageParts(message.content)) {
@@ -149,12 +167,12 @@ async function callAnthropic(req: ProviderChatRequest, key: string) {
   }
   if (req.stream) return { ok: true as const, response: textStreamFromSSE(upstream, parseClaudeSSE), provider: req.provider, model: req.model };
   const data = await upstream.json();
-  return { ok: true as const, response: Response.json({ content: data.content?.map((p: any) => p.text || "").join("") || "" }), provider: req.provider, model: req.model };
+  return { ok: true as const, response: Response.json({ content: data.content?.map((p: { text?: string }) => p.text || "").join("") || "" }), provider: req.provider, model: req.model };
 }
 
 async function callGemini(req: ProviderChatRequest, key: string) {
   const contents = req.messages.map((message) => {
-    const parts: any[] = [];
+    const parts: Array<{ text: string } | { inline_data: { mime_type: string; data: string } }> = [];
     const text = textFromContent(message.content);
     if (text) parts.push({ text });
     for (const image of imageParts(message.content)) {
@@ -164,11 +182,11 @@ async function callGemini(req: ProviderChatRequest, key: string) {
     return { role: message.role === "assistant" ? "model" : "user", parts };
   });
   const endpoint = req.stream
-    ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(req.model)}:streamGenerateContent?alt=sse&key=${key}`
-    : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(req.model)}:generateContent?key=${key}`;
+    ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(req.model)}:streamGenerateContent?alt=sse`
+    : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(req.model)}:generateContent`;
   const upstream = await fetch(endpoint, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({
       system_instruction: { parts: [{ text: req.systemPrompt }] },
       contents,
@@ -181,7 +199,7 @@ async function callGemini(req: ProviderChatRequest, key: string) {
   }
   if (req.stream) return { ok: true as const, response: textStreamFromSSE(upstream, parseGeminiSSE), provider: req.provider, model: req.model };
   const data = await upstream.json();
-  const content = data.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("") || "";
+  const content = data.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") || "";
   return { ok: true as const, response: Response.json({ content }), provider: req.provider, model: req.model };
 }
 
@@ -198,6 +216,7 @@ async function callProvider(req: ProviderChatRequest, signal?: AbortSignal): Pro
   if (req.provider === "xai") return callOpenAICompatible(req, "https://api.x.ai/v1", key);
   if (req.provider === "nvidia") return callOpenAICompatible(req, process.env.NVIDIA_BASE_URL || "https://integrate.api.nvidia.com/v1", key);
   if (req.provider === "deepseek") return callOpenAICompatible(req, "https://api.deepseek.com/v1", key);
+  if (req.provider === "kimi") return callOpenAICompatible(req, "https://api.moonshot.ai/v1", key);
   if (req.provider === "anthropic") return callAnthropic(req, key);
   return callGemini(req, key);
 }
@@ -227,14 +246,18 @@ function withProviderHeaders(response: Response, provider: Provider, model: stri
 }
 
 export async function POST(request: Request) {
+  const denied = await checkStudioAccess(request);
+  if (denied) return denied;
   try {
     const body = await request.json() as ProviderChatRequest;
+    if (!isProvider(body?.provider) || typeof body.model !== "string" || !Array.isArray(body.messages)) {
+      return errorResponse("Invalid chat request.", 400);
+    }
     // Pass the request signal so client aborts cancel the upstream call promptly.
     const result = await attemptWithFallback(body, request.signal);
     if (!result.ok) return errorResponse(result.error || "Provider request failed.", result.status);
     return withProviderHeaders(result.response, result.provider, result.model);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown server error.";
-    return errorResponse(message, 500);
+  } catch {
+    return new Response("Chat request failed.", { status: 500 });
   }
 }

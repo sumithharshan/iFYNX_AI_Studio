@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { planConversation, buildSystemPromptFor, parsePlannerResponse, analyzeTaskAgents, buildRuleBasedPlan } from "../lib/orchestrator";
+import { planConversation, buildSystemPromptFor, parsePlannerResponse, analyzeTaskAgents } from "../lib/orchestrator";
 import { DEFAULT_SETTINGS } from "../lib/storage";
 import { modelForAgentRole, pickProviderForAgent } from "../lib/agent-routing";
 
@@ -17,7 +17,7 @@ describe("orchestrator", () => {
   });
 
   it("prepends a research step when large files are present for code prompts", () => {
-    const largeFile = { id: "1", name: "big.txt", text: "x".repeat(5000) } as any;
+    const largeFile = { id: "1", name: "big.txt", type: "text/plain", size: 5000, text: "x".repeat(5000) };
     const plan = planConversation(DEFAULT_SETTINGS, "please analyze and generate code", [largeFile], [], "auto");
     expect(plan.length).toBeGreaterThanOrEqual(2);
     expect(plan[0].agent).toBe("research");

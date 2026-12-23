@@ -1,9 +1,14 @@
-import { readFile, writeFile } from "fs/promises";
+import { randomUUID } from "node:crypto";
+import { readFile, rename, unlink, writeFile } from "fs/promises";
 import path from "path";
 
-export type ServerProvider = "openai" | "anthropic" | "gemini" | "xai" | "nvidia" | "deepseek";
+export type ServerProvider = "openai" | "anthropic" | "gemini" | "xai" | "nvidia" | "deepseek" | "kimi";
 
-const PROVIDERS: ServerProvider[] = ["openai", "anthropic", "gemini", "xai", "nvidia", "deepseek"];
+const PROVIDERS: ServerProvider[] = ["openai", "anthropic", "gemini", "xai", "nvidia", "deepseek", "kimi"];
+
+export function isProvider(value: unknown): value is ServerProvider {
+  return typeof value === "string" && PROVIDERS.includes(value as ServerProvider);
+}
 
 const ENV_MAP: Record<ServerProvider, string> = {
   openai: "OPENAI_API_KEY",
@@ -12,6 +17,7 @@ const ENV_MAP: Record<ServerProvider, string> = {
   xai: "XAI_API_KEY",
   nvidia: "NVIDIA_API_KEY",
   deepseek: "DEEPSEEK_API_KEY",
+  kimi: "MOONSHOT_API_KEY",
 };
 
 const ENV_TO_PROVIDER: Record<string, ServerProvider> = {
@@ -21,6 +27,7 @@ const ENV_TO_PROVIDER: Record<string, ServerProvider> = {
   XAI_API_KEY: "xai",
   NVIDIA_API_KEY: "nvidia",
   DEEPSEEK_API_KEY: "deepseek",
+  MOONSHOT_API_KEY: "kimi",
 };
 
 const KEYS_FILE = "api-keys.local.md";
@@ -71,7 +78,8 @@ export async function loadApiKeysFromFile(force = false): Promise<Partial<Record
 }
 
 export async function getResolvedApiKey(provider: ServerProvider, passed?: string): Promise<string> {
-  if (passed?.trim()) return passed.trim();
+  if (!isProvider(provider)) return "";
+  if (typeof passed === "string" && passed.trim()) return passed.trim();
   const file = await loadApiKeysFromFile();
   if (file[provider]?.trim()) return file[provider]!.trim();
   return process.env[ENV_MAP[provider]]?.trim() || "";
@@ -93,13 +101,41 @@ GEMINI_API_KEY=${keys.gemini || ""}
 XAI_API_KEY=${keys.xai || ""}
 NVIDIA_API_KEY=${keys.nvidia || ""}
 DEEPSEEK_API_KEY=${keys.deepseek || ""}
+MOONSHOT_API_KEY=${keys.kimi || ""}
 `;
 }
 
-export async function saveApiKeysToFile(keys: Partial<Record<ServerProvider, string>>): Promise<void> {
-  await writeFile(keysFilePath(), serializeApiKeysFile(keys), "utf-8");
-  fileCache = keys;
-  fileCacheTime = Date.now();
+let saving = false;
+
+export async function saveApiKeysToFile(updates: Partial<Record<ServerProvider, string>>) {
+  if (saving) throw new Error("A key update is already in progress.");
+  saving = true;
+  const target = keysFilePath();
+  const temp = target + "." + randomUUID();
+  try {
+    // A failed read must never turn into a write over existing keys.
+    let text = await readFile(target, "utf8").catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return serializeApiKeysFile({});
+      throw error;
+    });
+    for (const provider of PROVIDERS) {
+      const value = updates[provider];
+      if (!value) continue;
+      const name = ENV_MAP[provider];
+      const line = name + "=" + value;
+      const match = new RegExp("^[ \\t]*" + name + "[ \\t]*=.*$", "gm");
+      text = match.test(text) ? text.replace(match, () => line) : text.trimEnd() + "\n" + line + "\n";
+    }
+    await writeFile(temp, text, { flag: "wx", mode: 0o600 });
+    await rename(temp, target);
+    fileCache = parseApiKeysFile(text);
+    fileCacheTime = Date.now();
+  } finally {
+    saving = false;
+    await unlink(temp).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+    });
+  }
 }
 
 export function providerKeyStatus(keys: Partial<Record<ServerProvider, string>>) {

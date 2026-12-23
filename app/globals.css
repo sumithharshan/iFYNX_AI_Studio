@@ -3,13 +3,14 @@
 @theme {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     "Segoe UI", sans-serif;
-  --shadow-glow: 0 20px 90px rgba(59, 130, 246, 0.18);
-  --shadow-panel: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 24px 48px rgba(0, 0, 0, 0.35);
+  --shadow-glow: 0 24px 70px -28px rgba(37, 99, 235, 0.32);
+  --shadow-panel: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 0 0 1px rgba(15, 23, 42, 0.055),
+    0 18px 44px -28px rgba(15, 23, 42, 0.3);
 }
 
 @layer base {
   :root {
-    color-scheme: dark;
+    color-scheme: light;
   }
 
   html {
@@ -19,16 +20,54 @@
   body {
     min-height: 100%;
     margin: 0;
-    background-color: #060a12;
+    background-color: #f4f6fa;
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   ::selection {
-    background: rgba(59, 130, 246, 0.35);
-    color: #f8fafc;
+    background: rgba(37, 99, 235, 0.18);
+    color: #0f172a;
   }
+
+  button:not(:disabled),
+  [role="button"],
+  [type="button"]:not(:disabled),
+  [type="submit"]:not(:disabled),
+  a,
+  select,
+  summary,
+  label:has(input) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [role="button"][aria-disabled="true"],
+  [type="button"]:disabled,
+  [type="submit"]:disabled {
+    cursor: not-allowed;
+  }
+
+  /* Browsers render form controls (and their dropdown popups) with the OS-native
+     UI font by default, ignoring the page's font-family. Force Inter everywhere. */
+  select,
+  option,
+  optgroup,
+  input,
+  textarea,
+  button {
+    font-family: var(--font-sans);
+  }
+}
+
+.app-canvas {
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 18% -10%, rgba(96, 125, 255, 0.13), transparent 30%),
+    radial-gradient(circle at 92% 8%, rgba(139, 92, 246, 0.1), transparent 25%),
+    linear-gradient(180deg, #f8faff 0%, #f3f5f9 58%, #eef2f7 100%);
 }
 
 /* Full-viewport square grid with soft edge fade */
@@ -39,9 +78,9 @@
   z-index: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
-  background-size: 48px 48px;
+    linear-gradient(to right, rgba(15, 23, 42, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.05) 1px, transparent 1px);
+  background-size: 40px 40px;
   background-position: center top;
   mask-image: radial-gradient(ellipse 90% 80% at 50% 0%, #000 25%, transparent 100%);
   -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 0%, #000 25%, transparent 100%);
@@ -54,10 +93,16 @@
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(circle at 18% 8%, rgba(59, 130, 246, 0.16), transparent 36%),
-    radial-gradient(circle at 82% 14%, rgba(168, 85, 247, 0.12), transparent 34%),
-    radial-gradient(circle at 50% 100%, rgba(34, 197, 94, 0.08), transparent 38%),
-    radial-gradient(ellipse 100% 60% at 50% 100%, rgba(6, 10, 18, 0.55), transparent 70%);
+    radial-gradient(circle at 18% 8%, rgba(37, 99, 235, 0.08), transparent 36%),
+    radial-gradient(circle at 82% 14%, rgba(147, 51, 234, 0.06), transparent 34%),
+    radial-gradient(circle at 50% 100%, rgba(16, 185, 129, 0.06), transparent 38%),
+    radial-gradient(ellipse 100% 60% at 50% 100%, rgba(255, 255, 255, 0.6), transparent 70%);
+}
+
+/* Product-wide compact geometry. Status dots and avatars keep rounded-full;
+   cards, menus and controls use a restrained 5px corner system. */
+.app-canvas [class*="rounded-"]:not(.rounded-full) {
+  border-radius: 5px !important;
 }
 
 .thin-scrollbar::-webkit-scrollbar {
@@ -71,6 +116,45 @@
 }
 
 .thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(129, 140, 248, 0.45) transparent;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar {
+  width: 5px;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.025);
+  border-radius: 5px;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-thumb {
+  min-height: 34px;
+  border: 1px solid rgba(10, 15, 28, 0.9);
+  border-radius: 5px;
+  background: linear-gradient(180deg, rgba(129, 140, 248, 0.72), rgba(96, 165, 250, 0.45));
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, rgba(165, 180, 252, 0.85), rgba(96, 165, 250, 0.68));
+}
+
+.thin-scrollbar-light::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.thin-scrollbar-light::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.25);
+  border-radius: 999px;
+}
+
+.thin-scrollbar-light::-webkit-scrollbar-track {
   background: transparent;
 }
 
@@ -104,36 +188,144 @@
 }
 
 .panel-surface {
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  background: rgba(255, 255, 255, 0.88);
   box-shadow: var(--shadow-panel);
+  backdrop-filter: blur(24px);
+}
+
+.sidebar-surface {
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  background:
+    radial-gradient(circle at 16% 0%, rgba(99, 102, 241, 0.28), transparent 27%),
+    linear-gradient(180deg, #101729 0%, #0b1020 68%, #080c17 100%);
+  box-shadow: 20px 0 60px -38px rgba(15, 23, 42, 0.85);
+}
+
+.topbar-surface {
+  border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+  background: rgba(249, 250, 253, 0.82);
+  backdrop-filter: blur(22px) saturate(150%);
+}
+
+.hero-surface {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background:
+    radial-gradient(circle at 50% -30%, rgba(99, 102, 241, 0.19), transparent 45%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.95), rgba(248, 250, 255, 0.78));
+  box-shadow: 0 30px 80px -48px rgba(30, 64, 175, 0.45), 0 1px 0 rgba(255, 255, 255, 0.95) inset;
+}
+
+.hero-surface::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(59, 130, 246, 0.16) 0.65px, transparent 0.65px);
+  background-size: 18px 18px;
+  mask-image: linear-gradient(to bottom, black, transparent 76%);
+}
+
+.composer-surface {
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 24px 70px -34px rgba(15, 23, 42, 0.48), 0 1px 0 rgba(255, 255, 255, 0.95) inset;
+  backdrop-filter: blur(24px) saturate(150%);
+}
+
+.settings-card {
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 16px 44px -32px rgba(15, 23, 42, 0.35);
   backdrop-filter: blur(20px);
 }
 
+.workspace-hero {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background:
+    radial-gradient(circle at 82% 10%, rgba(99, 102, 241, 0.18), transparent 32%),
+    radial-gradient(circle at 8% 110%, rgba(14, 165, 233, 0.12), transparent 34%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.98), rgba(245, 247, 255, 0.86));
+  box-shadow: 0 30px 80px -52px rgba(30, 64, 175, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.workspace-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(to right, rgba(99, 102, 241, 0.055) 1px, transparent 1px), linear-gradient(to bottom, rgba(99, 102, 241, 0.055) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: linear-gradient(100deg, transparent 8%, #000 82%);
+  -webkit-mask-image: linear-gradient(100deg, transparent 8%, #000 82%);
+}
+
+.workspace-card {
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 16px 44px -34px rgba(15, 23, 42, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(18px);
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.workspace-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(99, 102, 241, 0.24);
+  box-shadow: 0 24px 58px -38px rgba(30, 64, 175, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
 .btn-ghost {
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: rgb(203 213 225);
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  background: rgba(255, 255, 255, 0.55);
+  color: rgb(71 85 105);
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
 }
 
 .btn-ghost:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
+  background: rgba(15, 23, 42, 0.05);
+  color: #0f172a;
+  transform: translateY(-1px);
 }
 
 .btn-primary {
-  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+  border: 1px solid rgba(79, 70, 229, 0.72);
+  background: linear-gradient(135deg, #6366f1 0%, #3b82f6 55%, #2563eb 100%);
   color: #fff;
-  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.28);
-  transition: filter 150ms ease, transform 150ms ease;
+  box-shadow: 0 12px 30px -14px rgba(37, 99, 235, 0.72);
+  transition: filter 150ms ease, transform 150ms ease, box-shadow 150ms ease;
 }
 
 .btn-primary:hover {
-  filter: brightness(1.08);
+  filter: saturate(1.08);
+  transform: translateY(-1px);
+  box-shadow: 0 18px 36px -15px rgba(37, 99, 235, 0.8);
 }
 
 .btn-primary:active {
   transform: translateY(1px);
+}
+
+input:not([type="checkbox"]):not([type="range"]),
+textarea,
+select {
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+input:not([type="checkbox"]):not([type="range"]):focus,
+textarea:focus,
+select:focus {
+  border-color: rgba(99, 102, 241, 0.55) !important;
+  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.09);
+}
+
+.chat-composer-input:focus {
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
 }
 
 .chat-markdown > :first-child {
@@ -145,10 +337,10 @@
 }
 
 .chat-markdown strong {
-  color: #f8fafc;
+  color: #0f172a;
   font-weight: 600;
 }
 
 .chat-markdown em {
-  color: rgb(203 213 225);
+  color: rgb(71 85 105);
 }

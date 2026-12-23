@@ -6,7 +6,7 @@ type Provider = Exclude<ProviderId, "auto">;
 
 export function providerReady(settings: AppSettings, provider: Provider): boolean {
   const item = settings.providers[provider];
-  return Boolean(item?.enabled && item.apiKey?.trim());
+  return Boolean(item?.enabled && (item.serverConfigured || item.apiKey?.trim()));
 }
 
 export function readyProviders(settings: AppSettings): Provider[] {
@@ -37,7 +37,10 @@ export function pickProviderForAgent(
   const hasImage = files.some((file) => file.dataUrl?.startsWith("data:image"));
   const order = ROLE_PROVIDER_ORDER[agent];
 
-  if (agent === "designer" && hasImage && ready.includes("gemini")) return "gemini";
+  if (agent === "designer" && hasImage) {
+    if (ready.includes("gemini")) return "gemini";
+    if (ready.includes("kimi")) return "kimi";
+  }
 
   for (const provider of order) {
     if (ready.includes(provider)) return provider;

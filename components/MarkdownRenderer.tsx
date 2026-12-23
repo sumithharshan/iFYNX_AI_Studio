@@ -23,20 +23,20 @@ function normalizeChatMarkdown(content: string): string {
 }
 
 const markdownComponents: Components = {
-  p: ({ children }) => <p className="mb-4 text-xs leading-6 text-slate-100 last:mb-0">{children}</p>,
-  h1: ({ children }) => <h1 className="mb-4 mt-6 text-lg font-bold text-white first:mt-0">{children}</h1>,
-  h2: ({ children }) => <h2 className="mb-3 mt-6 text-base font-semibold text-white first:mt-0">{children}</h2>,
-  h3: ({ children }) => <h3 className="mb-3 mt-5 text-sm font-semibold text-white first:mt-0">{children}</h3>,
-  h4: ({ children }) => <h4 className="mb-2 mt-4 text-xs font-semibold text-slate-100 first:mt-0">{children}</h4>,
-  ul: ({ children }) => <ul className="my-4 list-disc space-y-3 pl-5 text-xs marker:text-slate-500">{children}</ul>,
-  ol: ({ children }) => <ol className="my-4 list-decimal space-y-5 pl-5 text-xs marker:font-semibold marker:text-slate-300">{children}</ol>,
-  li: ({ children }) => <li className="leading-6 text-slate-100 [&>p]:mb-3 [&>p:last-child]:mb-0">{children}</li>,
+  p: ({ children }) => <p className="mb-4 text-xs leading-6 text-slate-800 last:mb-0">{children}</p>,
+  h1: ({ children }) => <h1 className="mb-4 mt-6 text-lg font-bold text-slate-900 first:mt-0">{children}</h1>,
+  h2: ({ children }) => <h2 className="mb-3 mt-6 text-base font-semibold text-slate-900 first:mt-0">{children}</h2>,
+  h3: ({ children }) => <h3 className="mb-3 mt-5 text-sm font-semibold text-slate-900 first:mt-0">{children}</h3>,
+  h4: ({ children }) => <h4 className="mb-2 mt-4 text-xs font-semibold text-slate-800 first:mt-0">{children}</h4>,
+  ul: ({ children }) => <ul className="my-4 list-disc space-y-3 pl-5 text-xs marker:text-slate-400">{children}</ul>,
+  ol: ({ children }) => <ol className="my-4 list-decimal space-y-5 pl-5 text-xs marker:font-semibold marker:text-slate-500">{children}</ol>,
+  li: ({ children }) => <li className="leading-6 text-slate-800 [&>p]:mb-3 [&>p:last-child]:mb-0">{children}</li>,
   blockquote: ({ children }) => (
-    <blockquote className="my-4 border-l-2 border-blue-400/40 pl-4 text-slate-300">{children}</blockquote>
+    <blockquote className="my-4 border-l-2 border-blue-300 pl-4 text-slate-600">{children}</blockquote>
   ),
-  hr: () => <hr className="my-6 border-white/10" />,
+  hr: () => <hr className="my-6 border-slate-200" />,
   a: ({ href, children }) => (
-    <a href={href} target="_blank" rel="noreferrer" className="text-blue-300 underline decoration-blue-300/40 underline-offset-2 hover:text-blue-200">
+    <a href={href} target="_blank" rel="noreferrer" className="text-blue-600 underline decoration-blue-300 underline-offset-2 hover:text-blue-700">
       {children}
     </a>
   ),
@@ -45,10 +45,10 @@ const markdownComponents: Components = {
     if (isBlock) {
       return <code className={className}>{children}</code>;
     }
-    return <code className="rounded bg-white/10 px-1.5 py-0.5 text-[0.9em] text-blue-100">{children}</code>;
+    return <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[0.9em] text-blue-700">{children}</code>;
   },
   pre: ({ children }) => (
-    <pre className="my-4 overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/90 p-4 text-xs leading-5 text-slate-100">
+    <pre className="my-4 overflow-x-auto rounded-md border border-slate-200 bg-slate-900 p-4 text-xs leading-5 text-slate-100">
       {children}
     </pre>
   ),
@@ -57,8 +57,8 @@ const markdownComponents: Components = {
       <table className="min-w-full border-collapse text-xs">{children}</table>
     </div>
   ),
-  th: ({ children }) => <th className="border border-white/10 bg-white/5 px-3 py-2 text-left font-semibold">{children}</th>,
-  td: ({ children }) => <td className="border border-white/10 px-3 py-2">{children}</td>,
+  th: ({ children }) => <th className="border border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold text-slate-700">{children}</th>,
+  td: ({ children }) => <td className="border border-slate-200 px-3 py-2 text-slate-700">{children}</td>,
 };
 
 export default function MarkdownRenderer({ content, typing }: { content: string; typing?: boolean }) {

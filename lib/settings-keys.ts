@@ -1,37 +1,25 @@
-import { AppSettings, ProviderId } from "./types";
-import { saveSettings } from "./storage";
+import type { AppSettings, ProviderId } from "./types";
 
-type Provider = Exclude<ProviderId, "auto">;
+type KeyStatus = {
+  status: Partial<Record<Exclude<ProviderId, "auto">, boolean>>;
+  writable: boolean;
+};
 
-const PROVIDERS: Provider[] = ["openai", "anthropic", "gemini", "xai", "nvidia", "deepseek"];
+export async function readKeyStatus(): Promise<KeyStatus> {
+  const response = await fetch("/api/keys", { cache: "no-store" });
+  if (!response.ok) throw new Error("Could not check provider configuration.");
+  return response.json();
+}
 
-export async function hydrateSettingsWithServerKeys(
-  settings: AppSettings,
-  options?: { persist?: boolean }
-): Promise<AppSettings> {
-  const persist = options?.persist !== false;
-  try {
-    const response = await fetch("/api/keys", { cache: "no-store" });
-    if (!response.ok) return settings;
-    const data = (await response.json()) as { keys?: Partial<Record<Provider, string>> };
-    const keys = data.keys || {};
-    let changed = false;
-    const providers = { ...settings.providers };
-
-    for (const provider of PROVIDERS) {
-      const serverKey = keys[provider]?.trim();
-      if (!serverKey) continue;
-      if (providers[provider].apiKey?.trim() !== serverKey) {
-        providers[provider] = { ...providers[provider], apiKey: serverKey };
-        changed = true;
-      }
-    }
-
-    if (!changed) return settings;
-    const merged = { ...settings, providers };
-    if (persist) saveSettings(merged);
-    return merged;
-  } catch {
-    return settings;
+export function withKeyStatus(settings: AppSettings, data: KeyStatus): AppSettings {
+  // Refresh connection flags without overwriting a replacement key the user is still typing.
+  const providers = { ...settings.providers };
+  for (const id of Object.keys(providers) as (keyof typeof providers)[]) {
+    providers[id] = { ...providers[id], serverConfigured: data.status[id] === true };
   }
+  return { ...settings, providers };
+}
+
+export async function hydrateSettingsWithServerKeys(settings: AppSettings): Promise<AppSettings> {
+  return withKeyStatus(settings, await readKeyStatus().catch(() => ({ status: {}, writable: false })));
 }

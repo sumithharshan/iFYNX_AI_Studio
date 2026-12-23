@@ -71,8 +71,8 @@ export default function AuthForm({ next }: { next?: string }) {
   }
 
   return (
-    <div className="panel-surface rounded-3xl p-6 shadow-glow">
-      <div className="mb-5 inline-flex rounded-xl border border-white/10 bg-black/20 p-0.5">
+    <div className="settings-card rounded-3xl p-6 shadow-glow sm:p-8">
+      <div className="mb-6 inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
         {(["signin", "signup"] as const).map((item) => (
           <button
             key={item}
@@ -82,8 +82,8 @@ export default function AuthForm({ next }: { next?: string }) {
               setError("");
               setNotice("");
             }}
-            className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition ${
-              mode === item ? "bg-blue-500/20 text-blue-100" : "text-slate-400 hover:text-slate-200"
+            className={`rounded-lg px-4 py-2 text-xs font-semibold transition ${
+              mode === item ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-800"
             }`}
           >
             {item === "signin" ? "Sign in" : "Create account"}
@@ -93,7 +93,7 @@ export default function AuthForm({ next }: { next?: string }) {
 
       <form onSubmit={onSubmit} className="space-y-4">
         <div>
-          <label className="mb-1.5 block text-sm font-medium text-slate-300" htmlFor="email">
+          <label className="mb-1.5 block text-sm font-medium text-slate-600" htmlFor="email">
             Email
           </label>
           <input
@@ -103,12 +103,12 @@ export default function AuthForm({ next }: { next?: string }) {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder="you@example.com"
-            className="w-full rounded-2xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-slate-100 outline-none focus:border-blue-400/50"
+            className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none"
             required
           />
         </div>
         <div>
-          <label className="mb-1.5 block text-sm font-medium text-slate-300" htmlFor="password">
+          <label className="mb-1.5 block text-sm font-medium text-slate-600" htmlFor="password">
             Password
           </label>
           <input
@@ -118,23 +118,23 @@ export default function AuthForm({ next }: { next?: string }) {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             placeholder="At least 8 characters"
-            className="w-full rounded-2xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-slate-100 outline-none focus:border-blue-400/50"
+            className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none"
             required
             minLength={8}
           />
         </div>
 
         {error ? (
-          <p className="rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{error}</p>
+          <p className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</p>
         ) : null}
         {notice ? (
-          <p className="rounded-xl border border-emerald-400/20 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">{notice}</p>
+          <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">{notice}</p>
         ) : null}
 
         <button
           type="submit"
           disabled={busy}
-          className="btn-primary w-full rounded-2xl px-5 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+          className="btn-primary w-full rounded-xl px-5 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
         >
           {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
         </button>

@@ -4,7 +4,7 @@ import { providerReady, readyProviders } from "./agent-routing";
 
 type Provider = Exclude<ProviderId, "auto">;
 
-const PROVIDER_ORDER: Provider[] = ["nvidia", "openai", "anthropic", "deepseek", "gemini", "xai"];
+const PROVIDER_ORDER: Provider[] = ["nvidia", "kimi", "openai", "anthropic", "deepseek", "gemini", "xai"];
 
 function firstReady(settings: AppSettings, order: Provider[]): Provider | null {
   for (const provider of order) {
@@ -28,22 +28,22 @@ export function pickProvider(settings: AppSettings, message: string, files: Uplo
   const hasLongFile = files.some((file) => (file.text?.length || 0) > 7000);
 
   if (hasImage) {
-    const pick = firstReady(settings, ["gemini", "openai", "anthropic", "nvidia", "xai"]);
+    const pick = firstReady(settings, ["gemini", "kimi", "openai", "anthropic", "nvidia", "xai"]);
     if (pick) return pick;
   }
 
   if (/code|bug|typescript|next|react|api|component|github|git|terminal|function/.test(text)) {
-    const pick = firstReady(settings, ["nvidia", "deepseek", "openai", "anthropic", "xai", "gemini"]);
+    const pick = firstReady(settings, ["nvidia", "kimi", "deepseek", "openai", "anthropic", "xai", "gemini"]);
     if (pick) return pick;
   }
 
   if (hasLongFile || /document|pdf|analyze|review|compare|summarize/.test(text)) {
-    const pick = firstReady(settings, ["nvidia", "anthropic", "gemini", "openai", "xai"]);
+    const pick = firstReady(settings, ["kimi", "nvidia", "anthropic", "gemini", "openai", "xai"]);
     if (pick) return pick;
   }
 
   if (/latest|quick|fast|short/.test(text)) {
-    const pick = firstReady(settings, ["xai", "nvidia", "openai", "gemini", "anthropic"]);
+    const pick = firstReady(settings, ["xai", "nvidia", "kimi", "openai", "gemini", "anthropic"]);
     if (pick) return pick;
   }
 

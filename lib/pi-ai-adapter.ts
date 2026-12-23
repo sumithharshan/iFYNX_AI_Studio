@@ -13,6 +13,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { ProviderChatRequest } from "./types";
 import { parseProviderError } from "./provider-errors";
+import { modelById } from "./model-registry";
 
 /**
  * Adapter that maps this app's `ProviderChatRequest` onto the `@earendil-works/pi-ai`
@@ -35,6 +36,7 @@ const PROVIDER_API: Record<Provider, Api> = {
   xai: "openai-completions",
   nvidia: "openai-completions",
   deepseek: "openai-completions",
+  kimi: "openai-completions",
   anthropic: "anthropic-messages",
   gemini: "google-generative-ai",
 };
@@ -45,6 +47,7 @@ const PROVIDER_LABEL: Record<Provider, string> = {
   xai: "xai",
   nvidia: "nvidia",
   deepseek: "deepseek",
+  kimi: "moonshotai",
   anthropic: "anthropic",
   gemini: "google",
 };
@@ -60,6 +63,8 @@ function baseUrlFor(provider: Provider): string {
       return process.env.NVIDIA_BASE_URL || "https://integrate.api.nvidia.com/v1";
     case "deepseek":
       return "https://api.deepseek.com/v1";
+    case "kimi":
+      return "https://api.moonshot.ai/v1";
     case "anthropic":
       return "https://api.anthropic.com";
     case "gemini":
@@ -68,7 +73,7 @@ function baseUrlFor(provider: Provider): string {
 }
 
 /** Providers/models we treat as vision-capable when forwarding image content. */
-const VISION_PROVIDERS: ReadonlySet<Provider> = new Set(["openai", "anthropic", "gemini", "nvidia"]);
+const VISION_PROVIDERS: ReadonlySet<Provider> = new Set(["openai", "anthropic", "gemini", "nvidia", "kimi"]);
 
 /** Zero-filled usage block for replayed history messages (no cost accounting needed). */
 const ZERO_USAGE: Usage = {
@@ -96,15 +101,18 @@ function buildModel(provider: Provider, modelId: string): Model<Api> {
 
   const input: ("text" | "image")[] = VISION_PROVIDERS.has(provider) ? ["text", "image"] : ["text"];
 
+  // Only mark a model as reasoning-capable when our registry says so. Custom/unknown
+  // model ids (e.g. account-specific NVIDIA NIM models) default to false, which keeps
+  // payloads simple and avoids 400s on servers that don't support reasoning fields.
+  const isReasoningModel = Boolean(modelById(provider, modelId)?.capabilities.includes("reasoning"));
+
   const model: Model<Api> = {
     id: modelId,
     name: modelId,
     api: PROVIDER_API[provider],
     provider: PROVIDER_LABEL[provider],
     baseUrl,
-    // We never request provider-side reasoning params; keeps payloads simple and
-    // avoids 400s on OpenAI-compatible servers that don't support reasoning fields.
-    reasoning: false,
+    reasoning: isReasoningModel,
     input,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: 128000,
@@ -119,6 +127,32 @@ function buildModel(provider: Provider, modelId: string): Model<Api> {
       supportsDeveloperRole: false,
       supportsReasoningEffort: false,
     };
+  }
+
+  // Kimi uses Moonshot's OpenAI-compatible endpoint, but its current models have
+  // stricter parameter rules than OpenAI. K3 supports low/high/max reasoning,
+  // while K2.6/K2.7 use Moonshot's `thinking` field and reject reasoning_effort.
+  if (provider === "kimi") {
+    const kimiModel = model as Model<"openai-completions">;
+    kimiModel.compat = {
+      supportsStore: false,
+      supportsDeveloperRole: false,
+      supportsStrictMode: false,
+      maxTokensField: "max_tokens",
+      ...(modelId === "kimi-k3"
+        ? { supportsReasoningEffort: true }
+        : { supportsReasoningEffort: false, thinkingFormat: "deepseek" as const }),
+    };
+    if (modelId === "kimi-k3") {
+      kimiModel.thinkingLevelMap = {
+        off: null,
+        minimal: "low",
+        low: "low",
+        medium: "high",
+        high: "high",
+        xhigh: "max",
+      };
+    }
   }
 
   modelCache.set(cacheKey, model);
@@ -246,10 +280,26 @@ export async function callProviderViaPiAI(req: ProviderChatRequest, signal?: Abo
 
   // Capture the upstream HTTP status so failures map to a meaningful status code.
   let httpStatus = 0;
+  const kimiReasoning = req.provider === "kimi"
+    ? req.model === "kimi-k3"
+      ? req.reasoningEffort === "off" ? "minimal" : req.reasoningEffort
+      : req.model === "kimi-k2.6"
+        ? req.reasoningEffort
+        : undefined
+    : undefined;
   const options: ProviderStreamOptions = {
     apiKey: req.apiKey,
-    temperature: req.temperature,
+    // Current Kimi models fix temperature server-side and reject other values.
+    temperature: req.provider === "kimi" ? undefined : req.temperature,
     maxTokens: req.maxTokens,
+    // Only forward a reasoning level to models we've marked reasoning-capable; pi-ai
+    // ignores/ clamps this for non-reasoning models, but skip it entirely to avoid
+    // relying on that for providers that might reject unknown fields.
+    reasoning: model.reasoning
+      ? req.provider === "kimi"
+        ? kimiReasoning
+        : req.reasoningEffort && req.reasoningEffort !== "off" ? req.reasoningEffort : undefined
+      : undefined,
     signal,
     onResponse: (response) => {
       httpStatus = response.status;

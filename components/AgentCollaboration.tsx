@@ -22,12 +22,12 @@ export default function AgentCollaboration({ events }: Props) {
   const agents = Array.from(new Set(events.map((e) => e.agent)));
 
   // Build edges: sequence of agent handoffs
-  const edges: Array<{ from: string; to: string; label?: string; status: string }> = [];
+  const edges: Array<{ from: CollabEvent["agent"]; to: CollabEvent["agent"]; label?: string; status: string }> = [];
   for (let i = 1; i < events.length; i++) {
     const prev = events[i - 1];
     const cur = events[i];
     if (prev.agent !== cur.agent) {
-      edges.push({ from: prev.agent as string, to: cur.agent as string, label: `(handoff)`, status: cur.status });
+      edges.push({ from: prev.agent, to: cur.agent, label: `(handoff)`, status: cur.status });
     }
   }
 
@@ -37,15 +37,15 @@ export default function AgentCollaboration({ events }: Props) {
         <div className="flex items-center gap-3">
           {agents.map((agent) => (
             <div key={agent} className="flex items-center gap-2">
-              <div className="h-9 w-9 flex items-center justify-center rounded-full bg-white/6 text-sm font-semibold text-white">{String(agent).charAt(0).toUpperCase()}</div>
-              <div className="text-xs text-slate-200">{agent}</div>
+              <div className="h-9 w-9 flex items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-800">{String(agent).charAt(0).toUpperCase()}</div>
+              <div className="text-xs text-slate-600">{agent}</div>
             </div>
           ))}
         </div>
         <div className="text-xs text-slate-400">Real-time agent collaboration</div>
       </div>
 
-      <div className="rounded-lg border border-white/6 bg-white/[0.02] p-3">
+      <div className="rounded-lg border border-slate-200 bg-white p-3">
         <div className="relative">
           <svg className="w-full h-12" viewBox={`0 0 ${Math.max(600, agents.length * 140)} 60`} preserveAspectRatio="xMidYMid meet">
             {agents.map((agent, idx) => {
@@ -58,8 +58,8 @@ export default function AgentCollaboration({ events }: Props) {
               );
             })}
             {edges.map((edge, i) => {
-              const fromIdx = agents.indexOf(edge.from as any);
-              const toIdx = agents.indexOf(edge.to as any);
+              const fromIdx = agents.indexOf(edge.from);
+              const toIdx = agents.indexOf(edge.to);
               if (fromIdx < 0 || toIdx < 0) return null;
               const x1 = 60 + fromIdx * 140 + 18;
               const x2 = 60 + toIdx * 140 - 18;
@@ -82,13 +82,13 @@ export default function AgentCollaboration({ events }: Props) {
         <div className="mt-3 grid gap-2">
           {events.map((e) => (
             <div key={e.id} className="flex items-start gap-3">
-              <div className="h-8 w-8 flex items-center justify-center rounded-full bg-white/5 text-xs font-semibold text-slate-100">{String(e.agent).charAt(0).toUpperCase()}</div>
+              <div className="h-8 w-8 flex items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-800">{String(e.agent).charAt(0).toUpperCase()}</div>
               <div className="flex-1 text-sm">
                 <div className="flex items-center justify-between">
-                  <div className="text-sm font-medium text-slate-100">{e.agent} <span className="text-xs text-slate-400 ml-2">{e.provider ? `${e.provider}` : ""}{e.model ? ` • ${e.model}` : ""}</span></div>
-                  <div className={`text-xs ${e.status === "streaming" ? "text-amber-300" : "text-slate-400"}`}>{e.status}</div>
+                  <div className="text-sm font-medium text-slate-800">{e.agent} <span className="text-xs text-slate-400 ml-2">{e.provider ? `${e.provider}` : ""}{e.model ? ` • ${e.model}` : ""}</span></div>
+                  <div className={`text-xs ${e.status === "streaming" ? "text-amber-600" : "text-slate-400"}`}>{e.status}</div>
                 </div>
-                <div className="mt-1 text-xs text-slate-300 line-clamp-3">{e.content || (e.status === "pending" ? "(waiting...)" : "")}</div>
+                <div className="mt-1 text-xs text-slate-600 line-clamp-3">{e.content || (e.status === "pending" ? "(waiting...)" : "")}</div>
               </div>
             </div>
           ))}

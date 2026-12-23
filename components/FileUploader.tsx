@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+
 import { UploadedContextFile } from "@/lib/types";
 import { parseFiles } from "@/lib/file-utils";
 
@@ -21,8 +23,8 @@ export default function FileUploader({
 
   return (
     <label
-      className={`btn-ghost inline-flex cursor-pointer items-center gap-2 rounded-xl text-xs font-medium ${
-        compact ? "px-3 py-2" : "px-4 py-2 text-sm"
+      className={`btn-ghost inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md text-xs font-medium ${
+        compact ? "px-2.5" : "h-9 px-4 text-sm"
       }`}
       title="Attach files or images"
     >
@@ -57,16 +59,16 @@ export function FileAttachmentList({
   if (!files.length) return null;
 
   return (
-    <div className="flex flex-wrap gap-2 border-b border-white/8 px-4 py-3">
+    <div className="flex flex-wrap gap-2 border-b border-slate-200 px-4 py-3">
       {files.map((file) => (
         <div
           key={file.id}
-          className="group inline-flex max-w-full items-center gap-2 rounded-xl border border-white/10 bg-black/30 px-2.5 py-1.5 text-xs text-slate-300"
+          className="group inline-flex max-w-full items-center gap-2 rounded-md border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-xs text-slate-600"
         >
           {file.dataUrl ? (
-            <img src={file.dataUrl} alt={file.name} className="h-7 w-7 shrink-0 rounded-lg object-cover" />
+            <Image unoptimized width={28} height={28} src={file.dataUrl} alt={file.name} className="h-7 w-7 shrink-0 rounded-lg object-cover" />
           ) : (
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/8 text-[10px] font-semibold uppercase text-slate-400">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-200 text-[10px] font-semibold uppercase text-slate-500">
               {file.name.split(".").pop()?.slice(0, 3) || "file"}
             </span>
           )}
@@ -74,7 +76,7 @@ export function FileAttachmentList({
           <button
             type="button"
             onClick={() => setFiles(files.filter((item) => item.id !== file.id))}
-            className="rounded-md px-1 text-slate-500 transition hover:bg-white/10 hover:text-white"
+            className="rounded-md px-1 text-slate-400 transition hover:bg-slate-200 hover:text-slate-900"
             aria-label={`Remove ${file.name}`}
           >
             ×

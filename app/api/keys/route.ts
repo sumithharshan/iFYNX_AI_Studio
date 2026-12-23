@@ -1,60 +1,52 @@
 import {
-  getAllResolvedKeys,
-  loadApiKeysFromFile,
-  providerKeyStatus,
-  saveApiKeysToFile,
+  getAllResolvedKeys, isProvider, loadApiKeysFromFile, providerKeyStatus, saveApiKeysToFile,
   type ServerProvider,
-} from "@/lib/server-api-keys";
+} from "../../../lib/server-api-keys";
+import { checkStudioAccess, localStudioRequest } from "../../../lib/studio-access";
 
 export const runtime = "nodejs";
 
-type Provider = ServerProvider;
-
-function maskKeys(keys: Partial<Record<Provider, string>>) {
-  return Object.fromEntries(
-    Object.entries(keys).map(([provider, value]) => [
-      provider,
-      value?.trim() ? `${value.slice(0, 4)}…${value.slice(-4)}` : "",
-    ])
-  ) as Partial<Record<Provider, string>>;
+function canWrite(request: Request) {
+  return process.env.NODE_ENV === "development" && localStudioRequest(request);
 }
 
-export async function GET() {
-  try {
-    const fileKeys = await loadApiKeysFromFile(true);
-    const resolved = await getAllResolvedKeys();
-    const isProd = process.env.NODE_ENV === "production";
+async function keyStatus(request: Request) {
+  await loadApiKeysFromFile(true);
+  return Response.json({
+    status: providerKeyStatus(await getAllResolvedKeys()),
+    writable: canWrite(request),
+  }, { headers: { "Cache-Control": "private, no-store" } });
+}
 
-    return Response.json({
-      file: "api-keys.local.md",
-      keys: isProd ? {} : resolved,
-      maskedKeys: maskKeys(resolved),
-      fileKeys: isProd ? {} : fileKeys,
-      status: providerKeyStatus(resolved),
-      fileStatus: providerKeyStatus(fileKeys),
-      production: isProd,
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to read API keys file.";
-    return new Response(message, { status: 500 });
-  }
+export async function GET(request: Request) {
+  const denied = await checkStudioAccess(request);
+  if (denied) return denied;
+  return keyStatus(request);
 }
 
 export async function POST(request: Request) {
-  // Security: writing api-keys.local.md is a local-dev convenience only. In a
-  // deployed (production) environment this endpoint would let anyone overwrite
-  // the server key file, so it is hard-disabled there. Use platform env vars instead.
-  if (process.env.NODE_ENV === "production") {
-    return new Response("Writing API keys is disabled in production. Use environment variables.", { status: 403 });
+  const denied = await checkStudioAccess(request);
+  if (denied) return denied;
+  if (!canWrite(request) || !request.headers.has("origin")) {
+    return new Response("Key changes require the local development UI.", { status: 403 });
   }
+  const badRequest = () => new Response("Enter a valid provider key.", { status: 400 });
+  if (Number(request.headers.get("content-length")) > 32768) return badRequest();
+  const body = await request.json().catch(() => null);
+  if (!body?.keys || typeof body.keys !== "object" || Array.isArray(body.keys)) return badRequest();
 
+  const updates: Partial<Record<ServerProvider, string>> = {};
+  for (const [provider, value] of Object.entries(body.keys)) {
+    if (!isProvider(provider) || typeof value !== "string" || !/^[!-~]{1,4096}$/.test(value) || /["']/.test(value)) {
+      return badRequest();
+    }
+    updates[provider] = value;
+  }
+  if (!Object.keys(updates).length) return badRequest();
   try {
-    const body = (await request.json()) as { keys?: Partial<Record<Provider, string>> };
-    const keys = body.keys || {};
-    await saveApiKeysToFile(keys);
-    return Response.json({ ok: true, file: "api-keys.local.md", status: providerKeyStatus(keys) });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to save API keys file.";
-    return new Response(message, { status: 500 });
+    await saveApiKeysToFile(updates);
+    return await keyStatus(request);
+  } catch {
+    return new Response("Could not save keys. Check local file permissions and retry.", { status: 500 });
   }
 }

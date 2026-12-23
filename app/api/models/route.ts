@@ -1,4 +1,5 @@
-import { getResolvedApiKey, type ServerProvider } from "@/lib/server-api-keys";
+import { checkStudioAccess } from "../../../lib/studio-access";
+import { isProvider, getResolvedApiKey, type ServerProvider } from "@/lib/server-api-keys";
 import { MODELS } from "@/lib/model-registry";
 
 export const runtime = "nodejs";
@@ -24,14 +25,17 @@ async function listProviderModels(provider: Provider, key: string): Promise<stri
     return listOpenAICompatibleModels(process.env.NVIDIA_BASE_URL || "https://integrate.api.nvidia.com/v1", key);
   }
   if (provider === "deepseek") return listOpenAICompatibleModels("https://api.deepseek.com/v1", key);
+  if (provider === "kimi") return listOpenAICompatibleModels("https://api.moonshot.ai/v1", key);
   return MODELS.filter((model) => model.provider === provider).map((model) => model.id);
 }
 
 export async function POST(request: Request) {
+  const denied = await checkStudioAccess(request);
+  if (denied) return denied;
   try {
     const body = (await request.json()) as { provider?: Provider; apiKey?: string };
     const provider = body.provider;
-    if (!provider) return new Response("Missing provider.", { status: 400 });
+    if (!isProvider(provider)) return new Response("Missing provider.", { status: 400 });
 
     const key = await getResolvedApiKey(provider, body.apiKey);
     if (!key) return new Response(`Missing ${provider} API key.`, { status: 400 });
@@ -47,10 +51,9 @@ export async function POST(request: Request) {
       models,
       registryAvailable: available,
       extraModels: extra,
-      verified: provider === "openai" || provider === "xai" || provider === "nvidia" || provider === "deepseek",
+      verified: provider === "openai" || provider === "xai" || provider === "nvidia" || provider === "deepseek" || provider === "kimi",
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to list models.";
-    return new Response(message, { status: 500 });
+  } catch {
+    return new Response("Could not list models. Check your provider settings.", { status: 500 });
   }
 }

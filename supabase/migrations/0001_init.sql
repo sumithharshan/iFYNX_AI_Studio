@@ -1,4 +1,4 @@
--- Fynlaps Genesic AI Studio — BYOK SaaS schema (Supabase / Postgres)
+-- iFYNX AI STUDIO — BYOK SaaS schema (Supabase / Postgres)
 -- Run this in the Supabase SQL editor. Safe to re-run (idempotent guards included).
 --
 -- Security model:
@@ -31,7 +31,7 @@ create table if not exists public.profiles (
 create table if not exists public.user_provider_keys (
   id              uuid primary key default gen_random_uuid(),
   user_id         uuid not null references auth.users (id) on delete cascade,
-  provider        text not null check (provider in ('openai', 'anthropic', 'gemini', 'xai', 'nvidia', 'deepseek')),
+  provider        text not null check (provider in ('openai', 'anthropic', 'gemini', 'xai', 'nvidia', 'deepseek', 'kimi')),
   encrypted_key   text not null,
   key_hint        text,
   created_at      timestamptz not null default now(),

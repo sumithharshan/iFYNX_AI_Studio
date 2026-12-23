@@ -1,13 +1,13 @@
 export const BRAND = {
   /** Full product name */
-  productName: "Fynlaps Genesic AI Studio",
+  productName: "iFYNX AI STUDIO",
   /** Sidebar / compact header */
-  productNameShort: "Fynlaps Genesic",
+  productNameShort: "iFYNX",
   /** Assistant label in chat bubbles */
-  aiAssistantName: "Fynlaps Genesic AI",
+  aiAssistantName: "iFYNX AI",
   /** Subtitle under the logo */
   tagline: "Multi-agent. Multi-model. One studio.",
   /** Page metadata */
   description:
-    "Fynlaps Genesic AI Studio — multi-provider chat with intelligent agent orchestration for OpenAI, Claude, Gemini, Grok, and NVIDIA.",
+    "iFYNX AI STUDIO — multi-provider chat with intelligent agent orchestration for OpenAI, Claude, Gemini, Grok, NVIDIA, DeepSeek, and Kimi.",
 } as const;

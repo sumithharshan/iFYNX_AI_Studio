@@ -3,20 +3,21 @@
   "version": "2.0.0",
   "private": true,
   "engines": {
-    "node": ">=22.16.0"
+    "node": ">=22.19.0"
   },
   "scripts": {
-    "dev": "next dev",
-    "test": "vitest",
-    "build": "next build",
-    "start": "next start",
-    "lint": "next lint",
-    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "dev": "node scripts/studio.mjs dev",
+    "test": "node scripts/studio.mjs test",
+    "build": "node scripts/studio.mjs build",
+    "start": "node scripts/studio.mjs start",
+    "lint": "node scripts/studio.mjs lint",
+    "preview": "node scripts/studio.mjs preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "upload": "opennextjs-cloudflare build && opennextjs-cloudflare upload",
-    "build:cf": "opennextjs-cloudflare build",
+    "build:cf": "node scripts/studio.mjs build:cf",
     "postinstall": "node scripts/workers-ci-build.mjs",
-    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
+    "typecheck": "node scripts/studio.mjs typecheck"
   },
   "dependencies": {
     "@earendil-works/pi-ai": "^0.79.4",
@@ -40,6 +41,7 @@
     "typescript": "latest"
   },
   "devDependencies": {
+    "@eslint/eslintrc": "^3.3.5",
     "@opennextjs/cloudflare": "^1.19.11",
     "@types/jszip": "^3.4.0",
     "drizzle-kit": "^0.31.10",

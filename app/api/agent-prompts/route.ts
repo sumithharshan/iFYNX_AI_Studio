@@ -1,13 +1,15 @@
+import { checkStudioAccess } from "../../../lib/studio-access";
 import { loadAgentPromptsFromFiles } from "@/lib/agent-prompts-file";
 
 export const runtime = "nodejs";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const denied = await checkStudioAccess(request);
+  if (denied) return denied;
   try {
     const prompts = await loadAgentPromptsFromFiles();
     return Response.json({ ok: true, prompts, files: ["planner.agent.md", "coder.agent.md", "designer.agent.md"] });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to load agent prompts.";
-    return new Response(message, { status: 500 });
+  } catch {
+    return new Response("Could not load agent prompts.", { status: 500 });
   }
 }

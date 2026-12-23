@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS } from "../lib/storage";
+import { DEFAULT_SETTINGS, mergeSettings } from "../lib/storage";
 import { chatModelOptions, isChatModelUsable, normalizeChatModelChoice } from "../lib/chat-models";
 
 describe("chatModelOptions", () => {
@@ -46,5 +46,18 @@ describe("chatModelOptions", () => {
       },
     };
     expect(normalizeChatModelChoice(settings, "nvidia")).toBe("auto");
+  });
+
+  it("migrates the rejected legacy NVIDIA default", () => {
+    const settings = mergeSettings({
+      providers: {
+        nvidia: {
+          ...DEFAULT_SETTINGS.providers.nvidia,
+          model: "nvidia/llama-3.1-nemotron-70b-instruct",
+        },
+      } as typeof DEFAULT_SETTINGS.providers,
+    });
+
+    expect(settings.providers.nvidia.model).toBe("meta/llama-3.1-8b-instruct");
   });
 });

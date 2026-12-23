@@ -1,111 +1,112 @@
-# Fynlaps Genesic AI Studio
+# iFYNX AI Studio
 
-**Plan a task, review the handoffs, and run specialist AI agents in one conversation.**
+**A workspace for trying different AI models on the same task, with a plan I can review before the agents get to work.**
 
-Fynlaps turns a product brief into a sequence of tasks. Review the plan, then follow the work from requirements to interface design to code. Each agent can use a different model and build on the previous reply.
+[Run locally](#run-locally) · [Try a handoff](#try-a-handoff) · [Explore the code](#explore-the-code) · [Run the checks](#run-the-checks)
 
-[Try it locally](#run-locally) · [Follow a request](#how-a-request-runs) · [Run the tests](#verification) · [Review data handling](#credentials-and-data)
+When I hand a model a brief and get a working form back, the first thing I check is what it missed. I built iFYNX so I could see where a requirement dropped out, from the first reading of the brief to the final code.
 
-## Example workflow
+I can give one specialist a task or let the router propose a sequence. I can see the order, cancel a plan, and follow each handoff in the same conversation.
 
-Attach a file called `brief.md` containing **Flag duplicate check-ins.** Choose **Auto Router** and send this prompt.
+**Next.js 15** · **React 19** · **TypeScript** · **Tailwind CSS** · **Vitest**
+
+## Try a handoff
+
+Here's the small example I use to check the routing. Create a file called `brief.md` with one line, **Flag duplicate check-ins.** Attach it in Chat, choose **Auto Router**, and send this request.
 
 > Design a check-in form and implement it in React.
 
-Here is how the built-in rules handle that request. The model planner can propose a different sequence.
+| Step | What I look for |
+| --- | --- |
+| Research | Does the agent pick up the duplicate check-in requirement? |
+| Designer | Can the person at the desk tell that a guest has already checked in? |
+| Coder | Does the React form handle that state? |
 
-| Step | Agent | What to look for |
-| --- | --- | --- |
-| 1 | Research | Identify the duplicate check-in rule in the attached brief. |
-| 2 | Designer | Show how the form should respond when someone has already checked in. |
-| 3 | Coder | Implement the form with that state in React. |
+The built-in rules choose those three steps. With no attachment, they skip research. If I choose Designer myself, I get a single design step. A model-generated plan can differ.
 
-Remove the attachment and the rules go straight to design and code. Choose **Designer** explicitly to keep the task with one specialist. The [planning tests](test/planning-flow.test.ts) cover all three paths without sending a request to a model.
+[Run the example as a test](test/planning-flow.test.ts) to see those decisions without paying for a model call. The test checks step order. Reviewing the quality of the generated form is a separate task.
 
 ## Run locally
 
-Recommended setup is Node.js 22.19+ and npm. On Windows, choose a checkout path without `#` characters so Vitest can resolve the project files.
+Use Node.js 22.19 or newer and npm. From the project root, run the following commands.
 
-```bash
-git clone https://github.com/sumithharshan/fynlaps-genesic-multi-agent-studio.git
-cd fynlaps-genesic-multi-agent-studio
+```sh
 npm ci
-npm run dev -- --hostname 127.0.0.1
+npm run dev
 ```
 
-1. Open [Settings](http://127.0.0.1:3000/settings) on a trusted computer. Read [Credentials and data](#credentials-and-data) before adding a key.
-2. Enable one provider, enter a dedicated key, and select a model available to your account. Test the connection and save the settings.
-3. Open [Chat](http://127.0.0.1:3000/chat). Try the example above or choose a specific agent for a single task.
+Open [Chat](http://127.0.0.1:3000/chat) or [Settings](http://127.0.0.1:3000/settings). On Windows the launcher uses a temporary drive letter when the parent path contains `#`. It leaves the project in place and releases the alias when the command exits normally.
 
-**Supported providers**
+1. In Settings, pick a provider and a model available to your account.
+2. Enter a dedicated provider key and choose **Save settings**. Alternatively, copy [the blank template](api-keys.example.md) to `api-keys.local.md` and fill it in locally, or configure the provider in `.env.local`.
+3. Choose **Refresh status** to check configuration. The connection test sends a real request and may incur a charge.
+4. Open Chat, choose a model or Auto Router, and try the brief above.
 
-OpenAI · Anthropic Claude · Google Gemini · xAI Grok · NVIDIA NIM · DeepSeek
+| Supported providers | What I use them for |
+| --- | --- |
+| OpenAI · Anthropic Claude · Google Gemini · xAI Grok | Chat and specialist tasks |
+| NVIDIA NIM · DeepSeek · Moonshot Kimi | Additional routing choices |
+| Google Gemini | Image generation with a supported model |
 
-Model availability depends on your provider account. One provider is enough to get started. To inspect the planning logic without an account, skip provider setup and run the tests below.
+You only need one provider to start. In Settings, switching on one provider switches the others off. Saved keys stay in place. Model access and image support depend on your account.
 
-## How a request runs
+## How a request moves through the studio
 
 ```mermaid
-flowchart TD
-    A[Prompt and optional files] --> B{Does the task need a team?}
-    B -->|No| C[Single specialist]
-    B -->|Yes| D[Request a plan]
-    D -->|Valid steps| E[Review agent steps]
-    D -->|Unusable plan| F[Build a plan from rules]
+flowchart LR
+    A[Message and files] --> B{Task}
+    B -->|One role| C[Specialist]
+    B -->|Several roles| D[Planner]
+    D -->|Valid steps| E[Review plan]
+    D -->|Unusable plan| F[Local rules]
     F --> E
-    E -->|Cancel| G[Stop]
-    E -->|Run plan| H[Run specialists in sequence]
+    E -->|Run plan| G[Sequential handoffs]
+    E -->|Cancel| H[Stop]
     C --> I[Conversation]
-    H --> I
+    G --> I
 ```
 
-- **Planning.** Auto Router can ask a model to break a task into steps. The parser filters unsupported roles and prevents the planner from assigning work to itself. If no usable plan remains, the app can build one from rules.
-- **Handoffs.** Research, Designer, Coder, and Writer can use different models. Each specialist receives the earlier output as conversation context. The progress view shows which step is running.
-- **Context.** The app extracts text from documents, accepts screenshots, and trims older messages against an estimated token budget. The estimate is a guide, so a large individual request can still exceed a model's limit.
+The planner can make a paid request before the review screen appears. Canceling there stops the specialist calls. When the plan runs, each step can use earlier replies as context. The app trims older conversation history to fit an estimated token budget.
 
-**Review happens after planning.** A provider may charge for the initial planning request. Canceling at the review screen stops the specialist calls. A multi-step task may use several providers.
+### Beyond chat
 
-## Code guide
+- **Agents and knowledge.** Set instructions, choose a model, and attach a collection of documents to an agent. The workspace uses text search and selected document excerpts.
+- **Workflows and runs.** Chain agent steps, add a condition, or pause for human approval. The run view records each step's input, output, and status.
+- **Prompts and usage.** Reuse prompt templates and inspect estimated token usage. Use your provider's records for billing.
 
-The studio uses the Next.js App Router, React, TypeScript, and Tailwind CSS. Start with the orchestration rules to trace a request without calling a provider.
+Workspace data and chat history live in this browser. Scheduled and webhook trigger settings are configuration only. The local runner executes workflows from the UI.
 
-| Question | Implementation |
+## Explore the code
+
+| Engineering question | Where I would start |
 | --- | --- |
-| When does a task need multiple agents? | [Orchestration rules](lib/orchestrator.ts) · [Planning endpoint](app/api/orchestrate/plan/route.ts) |
-| How does each role get a model? | [Role routing](lib/agent-routing.ts) · [Agent defaults](lib/agent-registry.ts) |
-| Where do I change instructions? | [Planner](app/planner.agent.md) · [Designer](app/designer.agent.md) · [Coder](app/coder.agent.md) |
-| How are files and long threads handled? | [File extraction](lib/file-utils.ts) · [Context budget](lib/context-budget.ts) |
-| What calls the providers? | [Chat endpoint](app/api/chat/route.ts) · [Provider adapter](lib/pi-ai-adapter.ts) · [Image generation](app/api/generate-image/route.ts) |
-| Where can I follow a run? | [Chat window](components/ChatWindow.tsx) · [Progress view](components/OrchestrationFlow.tsx) |
+| How does a brief become a plan? | [Orchestration](lib/orchestrator.ts) · [Planner endpoint](app/api/orchestrate/plan/route.ts) |
+| Which provider handles each role? | [Agent routing](lib/agent-routing.ts) · [Chat adapter](lib/pi-ai-adapter.ts) |
+| What happens to an attachment? | [File parsing](lib/file-utils.ts) · [Context budget](lib/context-budget.ts) |
+| How does a run pause and resume? | [Workflow execution](lib/workspace-workflow-runtime.ts) · [Workspace store](lib/workspace-store.ts) |
+| Where do I change the instructions? | [Planner](app/planner.agent.md) · [Designer](app/designer.agent.md) · [Coder](app/coder.agent.md) |
+| How are provider keys handled? | [Access checks](lib/studio-access.ts) · [Key status](app/api/keys/route.ts) · [Server resolution](lib/server-api-keys.ts) |
 
-## Verification
+## Privacy and hosting
 
-Run these checks from the repository root. The Vitest suite runs without provider credentials.
+> [!IMPORTANT]
+> Keep the development server on loopback. Prompts, attachments, and previous replies may go to a configured provider. Use sample data when demonstrating the project.
 
-```bash
-npm test -- --run test/planning-flow.test.ts
+- **Keys.** The local development UI writes new keys to a gitignored file in plain text. A blank field keeps the current value. The status endpoint returns configuration flags. Model preferences stay in the browser. On first use, the studio removes key values cached by earlier versions of the settings screen.
+- **Upgrading.** If your only copy of a key is in an older browser profile, make sure you can reissue it from the provider before upgrading. Keep local files and environment values out of commits and screenshots.
+- **Hosting.** The local launchers bind to `127.0.0.1`. Hosted provider routes require a verified Supabase session. Configure `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` and supply provider secrets through the host. File writes are disabled in production. Restrict account access, set request quotas and spending limits, and review [the Workers configuration](wrangler.jsonc) before sharing a deployment.
+
+## Run the checks
+
+```sh
+npm run lint
+npm run typecheck
 npm test -- --run
-npx tsc --noEmit
 npm run build
 ```
 
-The [test suite](test/) checks planning, routing, context budgeting, model selection, image-generation helpers, and key-encryption utilities. A passing suite does not verify live provider access or the quality of model responses. Lint runs separately. With the current dependency versions, `npm run lint` can stop while resolving `eslint-config-next/core-web-vitals` in [the ESLint configuration](eslint.config.mjs).
-
-## Credentials and data
-
-> [!WARNING]
-> Keep the development server on loopback. In development, [the keys endpoint](app/api/keys/route.ts) can return full provider credentials to the browser, including keys resolved from the server environment. Do not expose it through a public tunnel or a shared network.
-
-- **Browser storage.** [Chats and settings](lib/storage.ts) can persist in local storage, including provider keys. Use a trusted browser profile and a dedicated key with spending limits where available.
-- **Local configuration.** For file-based setup, copy [the blank template](api-keys.example.md) to `api-keys.local.md` locally. The [key resolver](lib/server-api-keys.ts) checks an explicit request key, then the local file, then the environment. Keep real values out of tracked files, logs, screenshots, and issues.
-- **Attachments.** Treat prompts, extracted file contents, images, and earlier replies as data that may reach a configured provider. Use synthetic or approved material for demos.
-
-### Before hosting a shared instance
-
-Production mode masks key values and disables writing the local key file through the API. Optional [Supabase page authentication](lib/supabase/middleware.ts) covers the chat and settings pages. Protect the API routes independently and enforce per-user request and spending limits before supplying shared server credentials.
-
-For Cloudflare Workers, review [the OpenNext configuration](wrangler.jsonc) and [the Workers CI build script](scripts/workers-ci-build.mjs). Use `npm run build:cf` to build the Workers bundle or `npm run preview` to preview it locally.
+The [tests](test/) run without paid credentials. They cover routing, planner output, model selection, workflow helpers, and the boundary between browser settings and server credentials. To run only the handoff example, use `npm test -- --run test/planning-flow.test.ts`.
 
 ---
 
-Built by [Sumith Harshan](https://github.com/sumithharshan). When reporting a routing issue, include a sanitized prompt, the selected agent, and the expected and actual step order.
+Built by [Sumith Harshan](https://github.com/sumithharshan) · [Portfolio](https://harshan.dev)
