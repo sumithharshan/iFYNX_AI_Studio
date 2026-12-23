@@ -2,6 +2,8 @@
 
 **A workspace for trying different AI models on the same task, with a plan I can review before the agents get to work.**
 
+![iFYNX AI Studio — multi-agent workflows across seven AI providers, built with Next.js and TypeScript](docs/images/ifynx-ai-studio.png)
+
 [Run locally](#run-locally) · [Try a handoff](#try-a-handoff) · [Explore the code](#explore-the-code) · [Run the checks](#run-the-checks)
 
 When I hand a model a brief and get a working form back, the first thing I check is what it missed. I built iFYNX so I could see where a requirement dropped out, from the first reading of the brief to the final code.
