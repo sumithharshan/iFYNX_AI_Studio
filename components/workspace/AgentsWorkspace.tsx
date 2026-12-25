@@ -23,18 +23,20 @@ export default function AgentsWorkspace() {
   const { data, ready, update } = useWorkspaceData();
   const [selection, setSelectedId] = useState("");
   const selectedId = selection || data.agents[0]?.id;
-  const [draft, setDraft] = useState<WorkspaceAgent | null>(null);
   const [query, setQuery] = useState("");
   const [testPrompt, setTestPrompt] = useState("Summarize your role and how you would help with a complex project.");
-  const [testResult, setTestResult] = useState("");
+  const [testResult, setTestResult] = useState<{ revision: string; text: string } | null>(null);
   const [testing, setTesting] = useState(false);
 
   const selected = data.agents.find((item) => item.id === selectedId);
-  const [source, setSource] = useState<typeof selected>(undefined);
-  if (source !== selected) {
-    setSource(selected);
+  // Usage writes clone every agent. Reset the editor only on selection or saved changes.
+  const revision = selected ? JSON.stringify([selected.id, selected.updatedAt]) : "";
+  const [draft, setDraft] = useState<WorkspaceAgent | null>(() => selected ? structuredClone(selected) : null);
+  const [sourceRevision, setSourceRevision] = useState(revision);
+  if (sourceRevision !== revision) {
+    setSourceRevision(revision);
     setDraft(selected ? structuredClone(selected) : null);
-    setTestResult("");
+    setTestResult(null);
   }
 
   const visibleAgents = data.agents.filter((agent) => `${agent.name} ${agent.role}`.toLowerCase().includes(query.toLowerCase()));
@@ -78,16 +80,16 @@ export default function AgentsWorkspace() {
   async function runTest() {
     if (!draft || !testPrompt.trim()) return;
     setTesting(true);
-    setTestResult("");
+    setTestResult(null);
     const startedAt = new Date().toISOString();
     try {
       const context = knowledgeContext(draft, data.collections, data.documents);
       const result = await executeWorkspaceAgent(draft, testPrompt.trim(), context);
-      setTestResult(result.content);
+      setTestResult({ revision, text: result.content });
       update("agent.tested", "agent", `Tested ${draft.name}`, (workspace) => workspace.usage.unshift({ id: uid("usage"), source: "agent", sourceId: draft.id, provider: result.provider, model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, durationMs: result.durationMs, success: true, createdAt: startedAt }), draft.id);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Agent test failed.";
-      setTestResult(`Error: ${message}`);
+      setTestResult({ revision, text: `Error: ${message}` });
       update("agent.test_failed", "agent", `Test failed for ${draft.name}`, (workspace) => workspace.usage.unshift({ id: uid("usage"), source: "agent", sourceId: draft.id, provider: draft.provider, model: draft.model, inputTokens: 0, outputTokens: 0, durationMs: 0, success: false, createdAt: startedAt }), draft.id);
     } finally { setTesting(false); }
   }
@@ -154,7 +156,7 @@ export default function AgentsWorkspace() {
           <h2 className="mt-1 text-sm font-semibold text-slate-900">Run this agent</h2>
           <textarea rows={7} value={testPrompt} onChange={(e) => setTestPrompt(e.target.value)} className={`${inputClass} mt-4 resize-none text-xs leading-5`} />
           <button onClick={runTest} disabled={!draft || testing} className={`${primaryButton} mt-3 w-full disabled:opacity-50`}>{testing ? "Running…" : "Run test"}</button>
-          <div className="mt-4 min-h-44 border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-600 whitespace-pre-wrap">{testResult || "The response, provider, and usage record will appear here."}</div>
+          <div className="mt-4 min-h-44 border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-600 whitespace-pre-wrap">{testResult?.revision === revision ? testResult.text : "The response, provider, and usage record will appear here."}</div>
         </aside>
       </div>
     </WorkspaceShell>
