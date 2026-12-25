@@ -114,7 +114,7 @@ npm run build:cf
 npx --no-install wrangler deploy --dry-run
 ```
 
-Vitest measures lines across the app, components, library and middleware, including files the tests never import. Open `coverage/index.html` for the local report. Commit `docs/coverage.svg` when the result changes. CI checks the badge against a fresh run and reports branch and function coverage in the job summary.
+Vitest measures lines across the app, components, library and middleware, including files the tests never import. CI requires line, branch, function and statement coverage to each exceed 60%. Open `coverage/index.html` for the local report. Commit `docs/coverage.svg` when the result changes. CI checks the badge against a fresh run and reports branch and function coverage in the job summary.
 
 The Cloudflare Workers Builds integration handles deployment from `main`. GitHub Actions builds the Worker and checks the bundle without deployment credentials.
 
