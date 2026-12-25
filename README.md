@@ -4,6 +4,8 @@
 
 ![iFYNX AI Studio — multi-agent workflows across seven AI providers, built with Next.js and TypeScript](docs/images/ifynx-ai-studio.png)
 
+[![CI status on main](https://github.com/sumithharshan/iFYNX_AI_Studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sumithharshan/iFYNX_AI_Studio/actions/workflows/ci.yml)
+
 [Run locally](#run-locally) · [Try a handoff](#try-a-handoff) · [Explore the code](#explore-the-code) · [Run the checks](#run-the-checks)
 
 When I hand a model a brief and get a working form back, the first thing I check is what it missed. I built iFYNX so I could see where a requirement dropped out, from the first reading of the brief to the final code.
@@ -99,6 +101,8 @@ Workspace data and chat history live in this browser. Scheduled and webhook trig
 - **Hosting.** The local launchers bind to `127.0.0.1`. Hosted provider routes require a verified Supabase session. Configure `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` and supply provider secrets through the host. File writes are disabled in production. Restrict account access, set request quotas and spending limits, and review [the Workers configuration](wrangler.jsonc) before sharing a deployment.
 
 ## Run the checks
+
+GitHub Actions runs these checks for pull requests targeting `main` and for pushes to that branch. Select the badge to inspect the latest run or a failed step.
 
 ```sh
 npm run lint
