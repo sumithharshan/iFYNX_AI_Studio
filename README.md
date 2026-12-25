@@ -2,10 +2,15 @@
 
 **A workspace for trying different AI models on the same task, with a plan I can review before the agents get to work.**
 
-![iFYNX AI Studio — multi-agent workflows across seven AI providers, built with Next.js and TypeScript](docs/images/ifynx-ai-studio.png)
-
-[![CI status on main](https://github.com/sumithharshan/iFYNX_AI_Studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sumithharshan/iFYNX_AI_Studio/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/sumithharshan/iFYNX_AI_Studio/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/sumithharshan/iFYNX_AI_Studio/actions/workflows/ci.yml)
 [![Line coverage](docs/coverage.svg)](#run-the-checks)
+[![App version](https://img.shields.io/github/package-json/v/sumithharshan/iFYNX_AI_Studio?style=flat-square)](package.json)
+[![Last commit](https://img.shields.io/github/last-commit/sumithharshan/iFYNX_AI_Studio?style=flat-square)](https://github.com/sumithharshan/iFYNX_AI_Studio/commits/main/)
+[![Published security advisories](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2Fsumithharshan%2FiFYNX_AI_Studio%2Fsecurity-advisories%3Fper_page%3D100&query=%24.length&label=Security%20advisories&style=flat-square&color=2563eb)](https://github.com/sumithharshan/iFYNX_AI_Studio/security/advisories)
+[![Cloudflare Worker deployment check](https://img.shields.io/github/check-runs/sumithharshan/iFYNX_AI_Studio/main?nameFilter=Workers%20Builds%3A%20fynlaps-genesic-multi-agent-studio&label=Deployment&style=flat-square)](https://github.com/sumithharshan/iFYNX_AI_Studio/commits/main/)
+[![Open issues](https://img.shields.io/github/issues-raw/sumithharshan/iFYNX_AI_Studio?style=flat-square)](https://github.com/sumithharshan/iFYNX_AI_Studio/issues)
+
+![iFYNX AI Studio — multi-agent workflows across seven AI providers, built with Next.js and TypeScript](docs/images/ifynx-ai-studio.png)
 
 [Run locally](#run-locally) · [Try a handoff](#try-a-handoff) · [Explore the code](#explore-the-code) · [Run the checks](#run-the-checks)
 
