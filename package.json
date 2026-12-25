@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "node scripts/studio.mjs dev",
     "test": "node scripts/studio.mjs test",
+    "coverage": "node scripts/studio.mjs test --run --coverage && node scripts/coverage-badge.mjs",
     "build": "node scripts/studio.mjs build",
     "start": "node scripts/studio.mjs start",
     "lint": "node scripts/studio.mjs lint",
@@ -30,7 +31,7 @@
     "autoprefixer": "^10.4.20",
     "drizzle-orm": "^0.45.2",
     "jszip": "^3.10.1",
-    "next": "^15.0.0",
+    "next": "16.5.3",
     "pdfjs-dist": "latest",
     "postcss": "^8.4.49",
     "react": "^19.0.0",
@@ -42,11 +43,12 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.5",
-    "@opennextjs/cloudflare": "^1.19.11",
+    "@opennextjs/cloudflare": "1.21.2",
     "@types/jszip": "^3.4.0",
+    "@vitest/coverage-v8": "1.6.1",
     "drizzle-kit": "^0.31.10",
     "eslint": "^9.28.0",
-    "eslint-config-next": "^15.5.19",
+    "eslint-config-next": "16.5.3",
     "vitest": "^1.5.3",
     "wrangler": "^4.101.0"
   }

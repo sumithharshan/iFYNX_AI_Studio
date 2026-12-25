@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import WorkspaceShell from "../WorkspaceShell";
 import { uid } from "@/lib/storage";
 import { useWorkspaceData } from "@/lib/workspace-store";
@@ -35,7 +35,11 @@ export function IntegrationsWorkspace() {
   const { data, update } = useWorkspaceData();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [testingId, setTestingId] = useState("");
-  useEffect(() => { setDrafts(Object.fromEntries(data.integrations.map((item) => [item.id, item.endpoint]))); }, [data.integrations]);
+  const [source, setSource] = useState(data.integrations);
+  if (data.integrations !== source) {
+    setSource(data.integrations);
+    setDrafts({});
+  }
 
   function save(item: WorkspaceIntegration, changes: Partial<WorkspaceIntegration> = {}) {
     const next = { ...item, endpoint: drafts[item.id] ?? item.endpoint, ...changes };
@@ -43,7 +47,7 @@ export function IntegrationsWorkspace() {
   }
 
   async function test(item: WorkspaceIntegration) {
-    const endpoint = (drafts[item.id] || "").trim();
+    const endpoint = (drafts[item.id] ?? item.endpoint).trim();
     setTestingId(item.id);
     let status: WorkspaceIntegration["status"] = "error";
     try {
@@ -60,7 +64,7 @@ export function IntegrationsWorkspace() {
 
   return <WorkspaceShell eyebrow="Connected workspace" title="Integrations" description="Configure external endpoints and service connections used by future workflow triggers, notifications, source synchronization, and publishing actions.">
     <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><MetricCard label="Integrations" value={data.integrations.length} /><MetricCard label="Connected" value={data.integrations.filter((item) => item.status === "connected").length} tone="emerald" /><MetricCard label="Enabled" value={data.integrations.filter((item) => item.enabled).length} tone="cyan" /><MetricCard label="Errors" value={data.integrations.filter((item) => item.status === "error").length} tone="amber" /></div>
-    <div className="grid gap-4 md:grid-cols-2">{data.integrations.map((item) => <article key={item.id} className="settings-card rounded-[5px] p-5"><div className="flex items-start justify-between gap-3"><div><div className="flex items-center gap-2"><span className="flex h-9 w-9 items-center justify-center rounded-[5px] bg-slate-900 text-[9px] font-bold uppercase text-white">{item.type.slice(0, 2)}</span><div><h2 className="text-sm font-semibold text-slate-900">{item.name}</h2><p className="text-[9px] capitalize text-slate-400">{item.type} integration</p></div></div></div><span className={`rounded-[5px] px-2 py-1 text-[8px] font-semibold uppercase ${item.status === "connected" ? "bg-emerald-50 text-emerald-700" : item.status === "error" ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-500"}`}>{item.status}</span></div><label className="mt-5 block"><span className={labelClass}>{item.type === "webhook" ? "Destination URL" : "Service/API endpoint"}</span><input value={drafts[item.id] || ""} onChange={(e) => setDrafts({ ...drafts, [item.id]: e.target.value })} placeholder="https://" className={inputClass} /></label><p className="mt-2 text-[9px] leading-4 text-slate-400">{item.type === "webhook" ? "Connection tests send a small JSON POST payload." : "Enter a valid service endpoint. OAuth credentials can be added when the server connector is enabled."}</p><div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4"><label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={item.enabled} onChange={(e) => save(item, { enabled: e.target.checked })} />Enabled</label><div className="flex gap-2"><button onClick={() => save(item)} className={secondaryButton}>Save</button><button onClick={() => test(item)} disabled={!drafts[item.id] || testingId === item.id} className={`${primaryButton} disabled:opacity-50`}>{testingId === item.id ? "Testing…" : "Test"}</button></div></div>{item.lastTestedAt ? <p className="mt-2 text-right text-[8px] text-slate-400">Last tested {new Date(item.lastTestedAt).toLocaleString()}</p> : null}</article>)}</div>
+    <div className="grid gap-4 md:grid-cols-2">{data.integrations.map((item) => <article key={item.id} className="settings-card rounded-[5px] p-5"><div className="flex items-start justify-between gap-3"><div><div className="flex items-center gap-2"><span className="flex h-9 w-9 items-center justify-center rounded-[5px] bg-slate-900 text-[9px] font-bold uppercase text-white">{item.type.slice(0, 2)}</span><div><h2 className="text-sm font-semibold text-slate-900">{item.name}</h2><p className="text-[9px] capitalize text-slate-400">{item.type} integration</p></div></div></div><span className={`rounded-[5px] px-2 py-1 text-[8px] font-semibold uppercase ${item.status === "connected" ? "bg-emerald-50 text-emerald-700" : item.status === "error" ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-500"}`}>{item.status}</span></div><label className="mt-5 block"><span className={labelClass}>{item.type === "webhook" ? "Destination URL" : "Service/API endpoint"}</span><input value={drafts[item.id] ?? item.endpoint} onChange={(e) => setDrafts({ ...drafts, [item.id]: e.target.value })} placeholder="https://" className={inputClass} /></label><p className="mt-2 text-[9px] leading-4 text-slate-400">{item.type === "webhook" ? "Connection tests send a small JSON POST payload." : "Enter a valid service endpoint. OAuth credentials can be added when the server connector is enabled."}</p><div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4"><label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={item.enabled} onChange={(e) => save(item, { enabled: e.target.checked })} />Enabled</label><div className="flex gap-2"><button onClick={() => save(item)} className={secondaryButton}>Save</button><button onClick={() => test(item)} disabled={!(drafts[item.id] ?? item.endpoint) || testingId === item.id} className={`${primaryButton} disabled:opacity-50`}>{testingId === item.id ? "Testing…" : "Test"}</button></div></div>{item.lastTestedAt ? <p className="mt-2 text-right text-[8px] text-slate-400">Last tested {new Date(item.lastTestedAt).toLocaleString()}</p> : null}</article>)}</div>
   </WorkspaceShell>;
 }
 

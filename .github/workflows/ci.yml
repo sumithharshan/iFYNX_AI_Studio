@@ -41,11 +41,20 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Generate Next.js route types
+        run: npx --no-install next typegen
+
       - name: Check TypeScript
         run: npm run typecheck
 
-      - name: Run tests
-        run: npm test -- --run
+      - name: Test and measure coverage
+        run: npm run coverage
 
-      - name: Build the production app
-        run: npm run build
+      - name: Verify the committed coverage badge
+        run: git diff --exit-code -- docs/coverage.svg
+
+      - name: Build the production app and Cloudflare Worker
+        run: npm run build:cf
+
+      - name: Verify the Worker bundle without publishing
+        run: npx --no-install wrangler deploy --dry-run

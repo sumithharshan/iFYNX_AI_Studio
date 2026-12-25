@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import WorkspaceShell from "../WorkspaceShell";
 import { useWorkspaceData } from "@/lib/workspace-store";
 import { executeWorkflow } from "@/lib/workspace-workflow-runtime";
@@ -17,7 +17,6 @@ export default function RunsWorkspace() {
   const [selectedId, setSelectedId] = useState("");
   const [filter, setFilter] = useState("all");
   const [resuming, setResuming] = useState(false);
-  useEffect(() => { if (!selectedId && data.runs[0]) setSelectedId(data.runs[0].id); }, [data.runs, selectedId]);
   const runs = data.runs.filter((run) => filter === "all" || run.status === filter);
   const selected = data.runs.find((run) => run.id === selectedId) || runs[0] || null;
 

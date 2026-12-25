@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import WorkspaceShell from "../WorkspaceShell";
 import { uid } from "@/lib/storage";
 import { useWorkspaceData } from "@/lib/workspace-store";
@@ -19,7 +19,8 @@ function createStep(type: WorkflowStep["type"], agentId?: string): WorkflowStep 
 
 export default function WorkflowsWorkspace() {
   const { data, update } = useWorkspaceData();
-  const [selectedId, setSelectedId] = useState("");
+  const [selection, setSelectedId] = useState("");
+  const selectedId = selection || data.workflows[0]?.id;
   const [draft, setDraft] = useState<WorkspaceWorkflow | null>(null);
   const [query, setQuery] = useState("");
   const [runModal, setRunModal] = useState(false);
@@ -28,8 +29,12 @@ export default function WorkflowsWorkspace() {
   const [runStatus, setRunStatus] = useState("");
   const [draggedStepId, setDraggedStepId] = useState("");
 
-  useEffect(() => { if (!selectedId && data.workflows[0]) setSelectedId(data.workflows[0].id); }, [data.workflows, selectedId]);
-  useEffect(() => { const workflow = data.workflows.find((item) => item.id === selectedId); setDraft(workflow ? structuredClone(workflow) : null); }, [selectedId, data.workflows]);
+  const selected = data.workflows.find((item) => item.id === selectedId);
+  const [source, setSource] = useState<typeof selected>(undefined);
+  if (source !== selected) {
+    setSource(selected);
+    setDraft(selected ? structuredClone(selected) : null);
+  }
 
   const visible = data.workflows.filter((workflow) => `${workflow.name} ${workflow.description}`.toLowerCase().includes(query.toLowerCase()));
   const activeRuns = data.runs.filter((run) => run.status === "running" || run.status === "approval").length;
