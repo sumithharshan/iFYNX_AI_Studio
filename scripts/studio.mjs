@@ -6,7 +6,7 @@ const [task, ...args] = process.argv.slice(2);
 const commands = {
   dev: ["next", "dev", "--hostname", "127.0.0.1"],
   start: ["next", "start", "--hostname", "127.0.0.1"],
-  build: ["next", "build"],
+  build: ["next", "build", "--webpack"],
   test: ["vitest"],
   lint: ["eslint", "."],
   typecheck: ["typescript", "--noEmit", "--incremental", "false"],

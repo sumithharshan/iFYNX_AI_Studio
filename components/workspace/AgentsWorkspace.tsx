@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import WorkspaceShell from "../WorkspaceShell";
 import { PROVIDER_LABELS, modelsForProvider } from "@/lib/model-registry";
 import { uid } from "@/lib/storage";
@@ -21,22 +21,21 @@ function createAgent(): WorkspaceAgent {
 
 export default function AgentsWorkspace() {
   const { data, ready, update } = useWorkspaceData();
-  const [selectedId, setSelectedId] = useState("");
+  const [selection, setSelectedId] = useState("");
+  const selectedId = selection || data.agents[0]?.id;
   const [draft, setDraft] = useState<WorkspaceAgent | null>(null);
   const [query, setQuery] = useState("");
   const [testPrompt, setTestPrompt] = useState("Summarize your role and how you would help with a complex project.");
   const [testResult, setTestResult] = useState("");
   const [testing, setTesting] = useState(false);
 
-  useEffect(() => {
-    if (!selectedId && data.agents[0]) setSelectedId(data.agents[0].id);
-  }, [data.agents, selectedId]);
-
-  useEffect(() => {
-    const agent = data.agents.find((item) => item.id === selectedId);
-    setDraft(agent ? structuredClone(agent) : null);
+  const selected = data.agents.find((item) => item.id === selectedId);
+  const [source, setSource] = useState<typeof selected>(undefined);
+  if (source !== selected) {
+    setSource(selected);
+    setDraft(selected ? structuredClone(selected) : null);
     setTestResult("");
-  }, [selectedId, data.agents]);
+  }
 
   const visibleAgents = data.agents.filter((agent) => `${agent.name} ${agent.role}`.toLowerCase().includes(query.toLowerCase()));
   const usage = useMemo(() => data.usage.filter((item) => item.source === "agent"), [data.usage]);

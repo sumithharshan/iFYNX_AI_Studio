@@ -118,10 +118,13 @@ export function useWorkspaceData() {
   const dataRef = useRef(data);
 
   useEffect(() => {
-    const loaded = loadWorkspaceData();
-    dataRef.current = loaded;
-    setData(loaded);
-    setReady(true);
+    const frame = requestAnimationFrame(() => {
+      const loaded = loadWorkspaceData();
+      dataRef.current = loaded;
+      setData(loaded);
+      setReady(true);
+    });
+    return () => cancelAnimationFrame(frame);
   }, []);
 
   const update = useCallback((action: string, entityType: string, detail: string, mutator: (draft: WorkspaceData) => void, entityId?: string) => {

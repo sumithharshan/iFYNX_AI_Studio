@@ -74,23 +74,22 @@ export default function ChatWindow() {
       setChatProvider((current) => normalizeChatModelChoice(merged, current));
       setReasoningEffort(merged.reasoningEffort);
     })();
-    const stored = loadChats();
-    const active = getActiveChatId();
-    if (stored.length) {
-      setChats(stored);
-      setActiveId(active && stored.some((chat) => chat.id === active) ? active : stored[0].id);
-    } else {
-      const chat = createEmptyChat();
-      setChats([chat]);
-      setActiveId(chat.id);
-      saveChats([chat]);
-      setActiveChatId(chat.id);
-    }
+    const frame = requestAnimationFrame(() => {
+      const stored = loadChats();
+      const active = getActiveChatId();
+      if (stored.length) {
+        setChats(stored);
+        setActiveId(active && stored.some((chat) => chat.id === active) ? active : stored[0].id);
+      } else {
+        const chat = createEmptyChat();
+        setChats([chat]);
+        setActiveId(chat.id);
+        saveChats([chat]);
+        setActiveChatId(chat.id);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
   }, []);
-
-  useEffect(() => {
-    setChatProvider((current) => normalizeChatModelChoice(settings, current));
-  }, [settings]);
 
   // Smart auto-scroll: only scroll if user is already near bottom
   useEffect(() => {

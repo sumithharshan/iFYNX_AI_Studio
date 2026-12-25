@@ -4,13 +4,16 @@
 
 ![iFYNX AI Studio — multi-agent workflows across seven AI providers, built with Next.js and TypeScript](docs/images/ifynx-ai-studio.png)
 
+[![CI status on main](https://github.com/sumithharshan/iFYNX_AI_Studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sumithharshan/iFYNX_AI_Studio/actions/workflows/ci.yml)
+[![Line coverage](docs/coverage.svg)](#run-the-checks)
+
 [Run locally](#run-locally) · [Try a handoff](#try-a-handoff) · [Explore the code](#explore-the-code) · [Run the checks](#run-the-checks)
 
 When I hand a model a brief and get a working form back, the first thing I check is what it missed. I built iFYNX so I could see where a requirement dropped out, from the first reading of the brief to the final code.
 
 I can give one specialist a task or let the router propose a sequence. I can see the order, cancel a plan, and follow each handoff in the same conversation.
 
-**Next.js 15** · **React 19** · **TypeScript** · **Tailwind CSS** · **Vitest**
+**Next.js 16** · **React 19** · **TypeScript** · **Tailwind CSS** · **Vitest**
 
 ## Try a handoff
 
@@ -100,12 +103,20 @@ Workspace data and chat history live in this browser. Scheduled and webhook trig
 
 ## Run the checks
 
+GitHub Actions runs these checks for pull requests targeting `main` and for pushes to that branch. Select the badge to inspect the latest run or a failed step.
+
 ```sh
 npm run lint
+npx --no-install next typegen
 npm run typecheck
-npm test -- --run
-npm run build
+npm run coverage
+npm run build:cf
+npx --no-install wrangler deploy --dry-run
 ```
+
+Vitest measures lines across the app, components, library and middleware, including files the tests never import. Open `coverage/index.html` for the local report. Commit `docs/coverage.svg` when the result changes. CI checks the badge against a fresh run and reports branch and function coverage in the job summary.
+
+The Cloudflare Workers Builds integration handles deployment from `main`. GitHub Actions builds the Worker and checks the bundle without deployment credentials.
 
 The [tests](test/) run without paid credentials. They cover routing, planner output, model selection, workflow helpers, and the boundary between browser settings and server credentials. To run only the handoff example, use `npm test -- --run test/planning-flow.test.ts`.
 
